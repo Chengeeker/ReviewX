@@ -25,7 +25,7 @@ jobs:
         with:
           packages: 'platforms;android-36 build-tools;37.0.0'
       - name: Build, lint, and test the gallery
-        run: bash ./gradlew --no-daemon :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*GallerySettlementTest'
+        run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*GallerySettlementTest'
       - name: Verify and stage the ARM64 APK
         run: |
           apk=app/build/outputs/apk/release/app-release-unsigned.apk

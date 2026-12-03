@@ -73,7 +73,10 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
 }
 gradle.taskGraph.whenReady {
-    if (allTasks.any { it.name == "assembleRelease" } && System.getenv("REVIEW_X_STORE_FILE") == null) {
+    if (allTasks.any { it.name == "assembleRelease" } &&
+        providers.gradleProperty("ciUnsignedRelease").orNull != "true" &&
+        System.getenv("REVIEW_X_STORE_FILE") == null
+    ) {
         throw GradleException("Release signing environment is required")
     }
 }
