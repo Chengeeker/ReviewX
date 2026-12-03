@@ -247,21 +247,22 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             val bitmap = image()
             val drawFlight = source != null && bitmap != null && (flight.value < 1f || closing)
             val thumbs=rememberPagerState(initialPage=request.index,pageCount={request.media.size});val mainDrag by pager.interactionSource.collectIsDraggedAsState();val thumbDrag by thumbs.interactionSource.collectIsDraggedAsState();var driver by remember {mutableStateOf("main")};var settleJob by remember {mutableStateOf<Job?>(null)}
-            val stripBottom=if(request.media[pager.currentPage].video&&videoControlsHeight>0)with(LocalDensity.current){videoControlsHeight.toDp()}+8.dp else 32.dp
-            var fixedStripBottom by remember {mutableStateOf<Dp?>(null)}
+            val settlement = rememberGallerySettlement(pager, mainDrag || thumbDrag || thumbs.isScrollInProgress)
+            val layoutVideo = request.media[settlement.committedPage.coerceIn(request.media.indices)].video
+            val stripBottom=if(layoutVideo&&videoControlsHeight>0)with(LocalDensity.current){videoControlsHeight.toDp()}+8.dp else 32.dp
             val thumbnailFling=rememberGalleryThumbnailFling(thumbs)
-            LaunchedEffect(mainDrag){if(mainDrag){driver="main";fixedStripBottom=null;settleJob?.cancel()}};LaunchedEffect(thumbDrag){if(thumbDrag){driver="thumb";fixedStripBottom=stripBottom;settleJob?.cancel()}}
+            LaunchedEffect(mainDrag){if(mainDrag){driver="main";settleJob?.cancel()}};LaunchedEffect(thumbDrag){if(thumbDrag){driver="thumb";settleJob?.cancel()}}
             LaunchedEffect(pager,thumbs){snapshotFlow{Triple(pager.currentPage,pager.currentPageOffsetFraction,pager.isScrollInProgress)}.collect{(page,offset,_)->if(!closing && driver=="main" && !thumbDrag){val position=(page+offset).coerceIn(0f,(thumbs.pageCount-1).coerceAtLeast(0).toFloat());val nearest=position.roundToInt();thumbs.requestScrollToPage(nearest,position-nearest)}}}
-            LaunchedEffect(thumbs,pager){snapshotFlow{Triple(thumbs.currentPage,thumbs.currentPageOffsetFraction,thumbs.isScrollInProgress)}.collect{(page,offset,moving)->if(!closing && !returning && driver=="thumb" && !mainDrag){
+            LaunchedEffect(thumbs,pager){snapshotFlow{Triple(thumbs.currentPage,thumbs.currentPageOffsetFraction,thumbDrag || thumbs.isScrollInProgress)}.collect{(page,offset,moving)->if(!closing && !returning && driver=="thumb" && !mainDrag){
                 val previous = pager.currentPage
                 pager.scrollToPage(page,offset)
                 if (driver == "thumb" && !closing) {
                     tickPage(previous, pager.currentPage)
                 }
-                if(!moving){driver="settling";settleJob=scope.launch {try {coroutineScope {launch{pager.animateScrollToPage(page,animationSpec=tween(120,easing=CubicBezierEasing(.215f,.61f,.355f,1f)))};launch{thumbs.animateScrollToPage(page,animationSpec=tween(120,easing=CubicBezierEasing(.215f,.61f,.355f,1f)))}}}finally{if(driver=="settling"){driver="main";fixedStripBottom=null}}}}}}}
+                if(!moving){driver="settling";settleJob=scope.launch {try {coroutineScope {launch{pager.animateScrollToPage(page,animationSpec=tween(120,easing=CubicBezierEasing(.215f,.61f,.355f,1f)))};launch{thumbs.animateScrollToPage(page,animationSpec=tween(120,easing=CubicBezierEasing(.215f,.61f,.355f,1f)))}}}finally{if(driver=="settling"){driver="main"}}}}}}}
             HorizontalPager(pager,Modifier.fillMaxSize().graphicsLayer {alpha=if(drawFlight)0f else flight.value}.recordBackdrop(backdrop),userScrollEnabled=!zoomed&&!closing,beyondViewportPageCount=0) {index->val item=request.media[index]
                 if(item.video) {
-                    if(index==pager.currentPage) VideoPlayer(item,request,saving=saving,message=videoMessage?.second,onMessage=::videoNotice,active=!closing&&!pager.isScrollInProgress&&!thumbs.isScrollInProgress,showChrome=chrome,onChrome={chrome=it},onBack=::close,onControlsHeight={videoControlsHeight=it},onFullscreen={videoFullscreen=it},onSave={download(it)},onPrevious=if(index>0)({scope.launch{pager.animateScrollToPage(index-1)}})else null,onNext=if(index+1<request.media.size)({scope.launch{pager.animateScrollToPage(index+1)}})else null)
+                    if(index==settlement.readyPage && !closing && !returning && flight.value==1f) VideoPlayer(item,request,saving=saving,message=videoMessage?.second,onMessage=::videoNotice,active=true,showChrome=chrome,onChrome={chrome=it},onBack=::close,onControlsHeight={videoControlsHeight=it},onFullscreen={videoFullscreen=it},onSave={download(it)},onPrevious=if(index>0)({scope.launch{pager.animateScrollToPage(index-1)}})else null,onNext=if(index+1<request.media.size)({scope.launch{pager.animateScrollToPage(index+1)}})else null)
                     else NetworkImage(item.url,item.description,Modifier.fillMaxSize(),ContentScale.Fit)
                 } else ZoomImage(item,active=index==pager.currentPage,onZoom={if(index==pager.currentPage)zoomed=it},onTap={position,width->
                     if (!closing && !pager.isScrollInProgress && index == pager.currentPage) {
@@ -282,12 +283,11 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             }
             }
             val stripInset = if (picturesOnly) 0.dp else 12.dp
-            if(chrome && !closing && !videoFullscreen && flight.value==1f && request.media.size>1)HorizontalPager(thumbs,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=stripInset,end=stripInset,bottom=fixedStripBottom?:stripBottom).height(64.dp),pageSize=PageSize.Fixed((maxWidth-stripInset*2)*.16f),contentPadding=PaddingValues(horizontal=((maxWidth-stripInset*2)*.84f/2).coerceAtLeast(0.dp)),beyondViewportPageCount=2,flingBehavior=thumbnailFling,overscrollEffect=null) {index->Box(Modifier.fillMaxSize().padding(horizontal=3.dp,vertical=2.dp).border(2.dp,if(index==pager.currentPage)Color.White else Color.Transparent,RoundedCornerShape(8.dp)).padding(2.dp).clip(RoundedCornerShape(6.dp)).clickable {
+            if(chrome && !closing && !videoFullscreen && flight.value==1f && request.media.size>1)HorizontalPager(thumbs,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=stripInset,end=stripInset,bottom=stripBottom).height(64.dp),pageSize=PageSize.Fixed((maxWidth-stripInset*2)*.16f),contentPadding=PaddingValues(horizontal=((maxWidth-stripInset*2)*.84f/2).coerceAtLeast(0.dp)),beyondViewportPageCount=2,flingBehavior=thumbnailFling,overscrollEffect=null) {index->Box(Modifier.fillMaxSize().padding(horizontal=3.dp,vertical=2.dp).border(2.dp,if(index==pager.currentPage)Color.White else Color.Transparent,RoundedCornerShape(8.dp)).padding(2.dp).clip(RoundedCornerShape(6.dp)).clickable {
                 val previous = pager.currentPage
                 if (index != previous && !closing) {
                     tickPage(previous, index)
                     driver = "main"
-                    fixedStripBottom = null
                     settleJob?.cancel()
                     scope.launch { pager.animateScrollToPage(index, animationSpec = tween(200)) }
                 }
