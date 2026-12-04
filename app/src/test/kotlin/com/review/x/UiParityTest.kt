@@ -957,12 +957,15 @@ class UiParityTest {
         activity.setup();val model=ReaderViewModel(activity.get().application);val media=Media("","",true);val request=GalleryRequest(listOf(media),0,"作者")
         var showing by mutableStateOf(true);var closed=0
         compose.setContent {ReviewTheme(JSONObject()){CompositionLocalProvider(LocalActions provides UiActions(model,{},{},{})){if(showing)MediaGallery(request,model){closed++;showing=false}}}}
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(160)
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
         compose.mainClock.autoAdvance=false
         compose.onNodeWithContentDescription("返回").performClick()
         compose.runOnIdle {Assert.assertEquals(1,closed);Assert.assertFalse(request.flight.active)}
         compose.mainClock.autoAdvance=true;compose.waitForIdle()
         compose.runOnIdle {showing=true};compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(160)
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
         compose.mainClock.autoAdvance=false
         compose.onNodeWithContentDescription("返回").performClick()
@@ -1351,7 +1354,8 @@ class UiParityTest {
             }
             compose.onNodeWithText("Failed to load image").assertDoesNotExist()
             Assert.assertEquals(listOf(photo.url, photo.original), requests.toList())
-            Assert.assertEquals(photo, gallery?.media?.get(gallery!!.index))
+            val opened = requireNotNull(gallery)
+            Assert.assertEquals(photo, opened.media[opened.index])
         } finally {
             coil.Coil.reset()
             loader.shutdown()

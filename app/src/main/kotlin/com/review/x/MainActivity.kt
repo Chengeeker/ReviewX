@@ -14,8 +14,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
@@ -370,15 +368,8 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
 } }
 @Composable fun SearchField(model:ReaderViewModel,state:ReaderState,suggestions:SearchUi?=null) {
     val focus = LocalFocusManager.current
-    val interactions = remember { MutableInteractionSource() }
-    val feedback by rememberUpdatedState(LocalHapticFeedback.current)
-    LaunchedEffect(interactions) {
-        interactions.interactions.collect { interaction ->
-            if (interaction is PressInteraction.Release) {
-                feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            }
-        }
-    }
+    val feedback = LocalHapticFeedback.current
+    var focused by remember { mutableStateOf(false) }
     var text by rememberSaveable(state.screen.feed.value) {
         mutableStateOf(if (state.screen.feed.kind == "SearchTimeline") state.screen.feed.value else "")
     }
@@ -389,7 +380,11 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
     TextField(
         value = suggestions?.query ?: text,
         onValueChange = { text = it; suggestions?.query = it },
-        modifier = Modifier.fillMaxWidth().onFocusChanged { suggestions?.focused = it.isFocused },
+        modifier = Modifier.fillMaxWidth().onFocusChanged {
+            if (it.isFocused && !focused) feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            focused = it.isFocused
+            suggestions?.focused = it.isFocused
+        },
         placeholder = { Text("搜索 X") },
         leadingIcon = { Glyph(if (suggestions != null) "search_rounded" else "search") },
         trailingIcon = {
@@ -403,7 +398,6 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }),
         colors = TextFieldDefaults.colors(unfocusedIndicatorColor = Color.Transparent, focusedIndicatorColor = Color.Transparent),
-        interactionSource = interactions,
     )
 }
 @Composable fun LoginScreen(model:ReaderViewModel,state:ReaderState) {
