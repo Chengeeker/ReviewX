@@ -13,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.*
@@ -33,6 +36,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -368,8 +373,9 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
 } }
 @Composable fun SearchField(model:ReaderViewModel,state:ReaderState,suggestions:SearchUi?=null) {
     val focus = LocalFocusManager.current
-    val feedback = LocalHapticFeedback.current
-    var focused by remember { mutableStateOf(false) }
+    val feedback by rememberUpdatedState(LocalHapticFeedback.current)
+    var fieldLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var submitLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var text by rememberSaveable(state.screen.feed.value) {
         mutableStateOf(if (state.screen.feed.kind == "SearchTimeline") state.screen.feed.value else "")
     }
@@ -380,15 +386,29 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
     TextField(
         value = suggestions?.query ?: text,
         onValueChange = { text = it; suggestions?.query = it },
-        modifier = Modifier.fillMaxWidth().onFocusChanged {
-            if (it.isFocused && !focused) feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            focused = it.isFocused
-            suggestions?.focused = it.isFocused
-        },
+        modifier = Modifier.fillMaxWidth()
+            .onFocusChanged { suggestions?.focused = it.isFocused }
+            .onGloballyPositioned { fieldLayout = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    // Observe before the text field handles the tap so cursor and selection behavior stay intact.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val field = fieldLayout
+                    val button = submitLayout
+                    if (field?.isAttached != true || button?.isAttached != true) return@awaitEachGesture
+                    if (field.localBoundingBoxOf(button).contains(down.position)) return@awaitEachGesture
+                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        waitForUpOrCancellation(PointerEventPass.Initial)
+                    }
+                    if (up != null && (up.position - down.position).getDistance() < viewConfiguration.touchSlop) {
+                        feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    }
+                }
+            },
         placeholder = { Text("搜索 X") },
         leadingIcon = { Glyph(if (suggestions != null) "search_rounded" else "search") },
         trailingIcon = {
-            IconButton(onClick = submit) {
+            IconButton(onClick = submit, modifier = Modifier.onGloballyPositioned { submitLayout = it }) {
                 Glyph(if (suggestions != null) "arrow_forward_rounded" else "arrow_forward", "搜索")
             }
         },

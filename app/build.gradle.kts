@@ -39,8 +39,12 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        if (System.getenv("GITHUB_ACTIONS") != "true") {
-            unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public") }
+        unitTests.all {
+            if (System.getenv("GITHUB_ACTIONS") == "true") {
+                it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            } else {
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public")
+            }
         }
     }
     packaging { jniLibs.excludes.addAll(listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")) }

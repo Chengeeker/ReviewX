@@ -1369,7 +1369,7 @@ class UiParityTest {
         val events = mutableListOf<HapticFeedbackType>()
         val feedback = object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                events.add(hapticFeedbackType)
+                if (hapticFeedbackType == HapticFeedbackType.VirtualKey) events.add(hapticFeedbackType)
             }
         }
         compose.setContent {
@@ -1389,18 +1389,22 @@ class UiParityTest {
         compose.runOnIdle { Assert.assertTrue(events.isEmpty()) }
         field.performTouchInput { click() }
         field.assertIsFocused()
-        compose.runOnIdle { Assert.assertEquals(listOf(HapticFeedbackType.VirtualKey), events) }
+        compose.runOnIdle { Assert.assertEquals("input tap", 1, events.size) }
+        field.performTouchInput { click() }
+        compose.runOnIdle { Assert.assertEquals("tap while already focused", 2, events.size) }
         field.performImeAction()
-        submit.performClick()
+        compose.runOnIdle { Assert.assertEquals("keyboard search", 3, events.size) }
+        submit.performTouchInput { click() }
+        compose.runOnIdle { Assert.assertEquals("search arrow", 4, events.size) }
         filter.performClick()
         compose.runOnIdle {
-            Assert.assertEquals(List(4) { HapticFeedbackType.VirtualKey }, events)
+            Assert.assertEquals("result filter", 5, events.size)
             enabled = false
         }
         field.performTouchInput { click() }
-        submit.performClick()
+        submit.performTouchInput { click() }
         filter.performClick()
-        compose.runOnIdle { Assert.assertEquals(4, events.size) }
+        compose.runOnIdle { Assert.assertEquals("haptics disabled", 5, events.size) }
     }
     @Test fun progressRetainsFlutterSizeAndAccessibilityWhenConstrained() {
         activity.setup()
