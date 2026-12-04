@@ -14,6 +14,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
@@ -32,6 +34,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -366,9 +369,42 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
     Button(onClick={model.open(Feed("Login",title="账号登录"))}) { Glyph("login",size=18);Spacer(Modifier.width(8.dp));Text("登录 X") }
 } }
 @Composable fun SearchField(model:ReaderViewModel,state:ReaderState,suggestions:SearchUi?=null) {
-    val focus=LocalFocusManager.current
-    var text by rememberSaveable(state.screen.feed.value) { mutableStateOf(if(state.screen.feed.kind=="SearchTimeline")state.screen.feed.value else "") }
-    TextField(suggestions?.query?:text,{text=it;suggestions?.query=it},Modifier.fillMaxWidth().onFocusChanged {suggestions?.focused=it.isFocused},placeholder={Text("搜索 X")},leadingIcon={Glyph(if(suggestions!=null)"search_rounded"else "search")},trailingIcon={IconButton(onClick={focus.clearFocus();model.search(suggestions?.query?:text)}) {Glyph(if(suggestions!=null)"arrow_forward_rounded"else "arrow_forward")}},textStyle=MaterialTheme.typography.bodyLarge,singleLine=true,shape=RoundedCornerShape(32.dp),keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus();model.search(suggestions?.query?:text)}),colors=TextFieldDefaults.colors(unfocusedIndicatorColor=Color.Transparent,focusedIndicatorColor=Color.Transparent))
+    val focus = LocalFocusManager.current
+    val interactions = remember { MutableInteractionSource() }
+    val feedback by rememberUpdatedState(LocalHapticFeedback.current)
+    LaunchedEffect(interactions) {
+        interactions.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Release) {
+                feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            }
+        }
+    }
+    var text by rememberSaveable(state.screen.feed.value) {
+        mutableStateOf(if (state.screen.feed.kind == "SearchTimeline") state.screen.feed.value else "")
+    }
+    val submit = hapticClick {
+        focus.clearFocus()
+        model.search(suggestions?.query ?: text)
+    }
+    TextField(
+        value = suggestions?.query ?: text,
+        onValueChange = { text = it; suggestions?.query = it },
+        modifier = Modifier.fillMaxWidth().onFocusChanged { suggestions?.focused = it.isFocused },
+        placeholder = { Text("搜索 X") },
+        leadingIcon = { Glyph(if (suggestions != null) "search_rounded" else "search") },
+        trailingIcon = {
+            IconButton(onClick = submit) {
+                Glyph(if (suggestions != null) "arrow_forward_rounded" else "arrow_forward", "搜索")
+            }
+        },
+        textStyle = MaterialTheme.typography.bodyLarge,
+        singleLine = true,
+        shape = RoundedCornerShape(32.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { submit() }),
+        colors = TextFieldDefaults.colors(unfocusedIndicatorColor = Color.Transparent, focusedIndicatorColor = Color.Transparent),
+        interactionSource = interactions,
+    )
 }
 @Composable fun LoginScreen(model:ReaderViewModel,state:ReaderState) {
     val context=LocalContext.current;var importing by rememberSaveable { mutableStateOf(false) };var cookie by remember { mutableStateOf("") };var visible by remember { mutableStateOf(false) }

@@ -37,10 +37,10 @@ class SearchUi {
             LazyColumn {
                 if(query.isBlank()) {
                     item {Row(Modifier.padding(start=16.dp,top=8.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){Text("最近",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold);FlutterTextButton(onClick={state.accountId?.let {model.setSetting("search_history_$it","[]")}}){Text("清除全部")}}}
-                    items(recent,key={it}) {text->FlutterListItem(headlineContent={Text(text,maxLines=1,overflow=TextOverflow.Ellipsis)},leadingContent={Glyph("history_rounded")},trailingContent={IconButton(onClick={state.accountId?.let {model.settings.removeSearch(it,text)}}){Glyph("close_rounded","移除搜索记录")}},modifier=Modifier.clickable {submit(text)})}
+                    items(recent,key={it}) {text->FlutterListItem(headlineContent={Text(text,maxLines=1,overflow=TextOverflow.Ellipsis)},leadingContent={Glyph("history_rounded")},trailingContent={IconButton(onClick={state.accountId?.let {model.settings.removeSearch(it,text)}}){Glyph("close_rounded","移除搜索记录")}},modifier=Modifier.hapticClickable {submit(text)})}
                 } else {
-                    item {FlutterListItem(headlineContent={Text(query,maxLines=1,overflow=TextOverflow.Ellipsis)},leadingContent={Glyph("search_rounded")},trailingContent={if(search.busy)FlutterProgress(Modifier.size(18.dp),strokeWidth=2.dp)},modifier=Modifier.clickable {submit(query)})}
-                    items(recent.filter {it.startsWith(query,true)&&!it.equals(query,true)}.take(4),key={it}) {text->FlutterListItem(headlineContent={Text(text,maxLines=1,overflow=TextOverflow.Ellipsis)},leadingContent={Glyph("history_rounded")},modifier=Modifier.clickable {submit(text)})}
+                    item {FlutterListItem(headlineContent={Text(query,maxLines=1,overflow=TextOverflow.Ellipsis)},leadingContent={Glyph("search_rounded")},trailingContent={if(search.busy)FlutterProgress(Modifier.size(18.dp),strokeWidth=2.dp)},modifier=Modifier.hapticClickable {submit(query)})}
+                    items(recent.filter {it.startsWith(query,true)&&!it.equals(query,true)}.take(4),key={it}) {text->FlutterListItem(headlineContent={Text(text,maxLines=1,overflow=TextOverflow.Ellipsis)},leadingContent={Glyph("history_rounded")},modifier=Modifier.hapticClickable {submit(text)})}
                     if(search.users.isNotEmpty())item {FlutterDivider(height=1.dp)}
                     items(search.users,key={it.id}) {user->FlutterListItem(headlineContent={Text(user.name,maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text("@${user.handle}",maxLines=1)},leadingContent={Avatar(user,42)},modifier=Modifier.clickable {focus.clearFocus();model.openUser(user)})}
                 }
@@ -54,7 +54,7 @@ class SearchUi {
         Box(Modifier.padding(12.dp)){SearchField(model,state)}
         Row(Modifier.horizontalScroll(rememberScrollState())) {listOf("Top" to "热门","Latest" to "最新","People" to "用户","Photos" to "图片","Videos" to "视频").forEach {(key,title)->
             val selected=state.screen.feed.option==key
-            Box(Modifier.padding(horizontal=4.dp).height(48.dp),contentAlignment=Alignment.Center){CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp){FilterChip(selected,{model.search(state.screen.feed.value,key)},label={Text(title,Modifier.padding(horizontal=1.dp))},leadingIcon=if(selected)({Glyph("check",size=18)})else null,modifier=Modifier.height(38.dp),colors=FilterChipDefaults.filterChipColors(containerColor=MaterialTheme.colorScheme.surface))}}
+            Box(Modifier.padding(horizontal=4.dp).height(48.dp),contentAlignment=Alignment.Center){CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp){FilterChip(selected,hapticClick {model.search(state.screen.feed.value,key)},label={Text(title,Modifier.padding(horizontal=1.dp))},leadingIcon=if(selected)({Glyph("check",size=18)})else null,modifier=Modifier.height(38.dp),colors=FilterChipDefaults.filterChipColors(containerColor=MaterialTheme.colorScheme.surface))}}
         }}
         Box(Modifier.weight(1f)){TimelineScreen(model,state,list,24)}
     }

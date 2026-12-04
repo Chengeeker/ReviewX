@@ -47,18 +47,20 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 val Post.url:String get()="https://x.com/${author.handle}/status/$id"
-@Composable fun NetworkImage(url:String,description:String?,modifier:Modifier=Modifier,scale:ContentScale=ContentScale.Crop,transparentFallback:Boolean=false,onDimensions:((Int,Int)->Unit)?=null,onImageReady:((ImageBitmap)->Unit)?=null,showProgress:Boolean=false) {
+@Composable fun NetworkImage(url:String,description:String?,modifier:Modifier=Modifier,scale:ContentScale=ContentScale.Crop,transparentFallback:Boolean=false,onDimensions:((Int,Int)->Unit)?=null,onImageReady:((ImageBitmap)->Unit)?=null,showProgress:Boolean=false,fallbackUrl:String?=null) {
     val context = LocalContext.current
-    val request = remember(context, url) {
-        ImageRequest.Builder(context)
-            .data(url.takeIf { safeMediaUrl(it) || it == "https://picsum.photos/id/1015/1200/500" })
-            .setHeader("User-Agent", ReaderRepository.USER_AGENT)
-            .setHeader("Referer", "https://x.com/")
-            .crossfade(false)
-            .build()
-    }
-    var retry by remember(url) { mutableIntStateOf(0) }
-    key(url, retry) {
+    var retry by remember(url, fallbackUrl) { mutableIntStateOf(0) }
+    key(url, fallbackUrl, retry) {
+        var requestUrl by remember { mutableStateOf(url) }
+        val currentUrl = requestUrl
+        val request = remember(context, currentUrl) {
+            ImageRequest.Builder(context)
+                .data(currentUrl.takeIf { safeMediaUrl(it) || it == "https://picsum.photos/id/1015/1200/500" })
+                .setHeader("User-Agent", ReaderRepository.USER_AGENT)
+                .setHeader("Referer", "https://x.com/")
+                .crossfade(false)
+                .build()
+        }
         var loading by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         Box(modifier, contentAlignment = Alignment.Center, propagateMinConstraints = true) {
@@ -78,7 +80,11 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 },
                 onError = {
                     loading = false
-                    failed = !transparentFallback
+                    if (fallbackUrl != null && currentUrl != fallbackUrl) {
+                        requestUrl = fallbackUrl
+                    } else {
+                        failed = !transparentFallback
+                    }
                 },
             )
             if (loading || failed) {
@@ -366,7 +372,33 @@ fun postTime(raw:String,settings:org.json.JSONObject):String {
     val bounds=remember(post.id){mutableMapOf<Int,androidx.compose.ui.layout.LayoutCoordinates>()}
     val previews = remember(post.id, media) { mutableMapOf<Int, ImageBitmap>() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        @Composable fun tile(index:Int,modifier:Modifier) {val item=media[index];var sourceImage by remember(item.url){mutableStateOf<ImageBitmap?>(null)};Box(modifier.onGloballyPositioned {bounds[index]=it}.clip(RoundedCornerShape(if(columns==1)radius else 12.dp)).hideGallerySource(galleryScope,index).hapticClickable {actions.gallery(GalleryRequest(post.media,index,post.author.handle,post,sourceAnchor={bounds[it]?.galleryAnchor()},sourceRadius=if(columns==1)radius.value else 12f,sourceScope=galleryScope,sourceImage=sourceImage,previewImage={previews[it]}))}){NetworkImage(item.url,item.description,Modifier.fillMaxSize(),onImageReady={sourceImage=it;previews[index]=it});if(item.video)Glyph("play_circle_fill",size=48,color=Color.White,modifier=Modifier.align(Alignment.Center));if(item.description.isNotBlank())Text("ALT",color=Color.White,modifier=Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha=.54f)).padding(4.dp));if(!detail&&index==8&&post.media.size>9)Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)),contentAlignment=Alignment.Center){Text("+${post.media.size-9}",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.SemiBold)}}}
+        @Composable fun tile(index:Int,modifier:Modifier) {
+            val item = media[index]
+            var sourceImage by remember(item.url) { mutableStateOf<ImageBitmap?>(null) }
+            val fallbackUrl = remember(item) {
+                if (!item.video && safeMediaUrl(item.url)) item.original.takeUnless { it == item.url } else null
+            }
+            Box(modifier.onGloballyPositioned { bounds[index] = it }
+                .clip(RoundedCornerShape(if (columns == 1) radius else 12.dp))
+                .hideGallerySource(galleryScope, index)
+                .hapticClickable {
+                    actions.gallery(GalleryRequest(post.media, index, post.author.handle, post,
+                        sourceAnchor = { bounds[it]?.galleryAnchor() }, sourceRadius = if (columns == 1) radius.value else 12f,
+                        sourceScope = galleryScope, sourceImage = sourceImage, previewImage = { previews[it] }))
+                }
+            ) {
+                NetworkImage(item.url, item.description, Modifier.fillMaxSize(),
+                    onImageReady = { sourceImage = it; previews[index] = it }, fallbackUrl = fallbackUrl)
+                if (item.video) Glyph("play_circle_fill", size = 48, color = Color.White, modifier = Modifier.align(Alignment.Center))
+                if (item.description.isNotBlank()) Text("ALT", color = Color.White, modifier = Modifier.align(Alignment.BottomStart)
+                    .padding(8.dp).background(Color.Black.copy(alpha = .54f)).padding(4.dp))
+                if (!detail && index == 8 && post.media.size > 9) {
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
+                        Text("+${post.media.size - 9}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
         if(media.size==1) {val first=media.first();val ratio=if(settings.optBoolean("largeImages",true)&&first.width>0&&first.height>0)(first.width.toFloat()/first.height).coerceIn(.2f,3f) else 1.4f;val width=minOf(maxWidth,minOf(screenHeight*.42f,480.dp)*ratio);tile(0,Modifier.width(width).aspectRatio(ratio))}
         else Column(verticalArrangement=Arrangement.spacedBy(spacing)) {media.chunked(columns).forEachIndexed {row,items->Row(horizontalArrangement=Arrangement.spacedBy(spacing)){items.forEachIndexed {column,_->tile(row*columns+column,Modifier.weight(1f).aspectRatio(1f))};repeat(columns-items.size){Spacer(Modifier.weight(1f))}}}}
     }

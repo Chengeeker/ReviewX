@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -1308,6 +1309,94 @@ class UiParityTest {
         compose.onAllNodesWithText("Failed to load image").assertCountEquals(1)
         compose.onNodeWithContentDescription("测试图").assertWidthIsEqualTo(160.dp).assertHeightIsEqualTo(160.dp)
         capture("image-error-light")
+    }
+    @Test fun photoTileUsesOriginalWhenItsPreviewFails() {
+        activity.setup()
+        val context = activity.get()
+        val model = ReaderViewModel(context.application)
+        val photo = Media("https://pbs.twimg.com/media/photo?format=jpg&name=small", "测试照片", false)
+        val post = Post("101", User("51", "作者", "reader", "", ""), "", "", listOf(photo),
+            null, null, "", 0, 0, 0, "", false)
+        val requests = java.util.concurrent.ConcurrentLinkedQueue<Any>()
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val loader = coil.ImageLoader.Builder(context)
+            .components {
+                add(coil.intercept.Interceptor { chain ->
+                    val request = chain.request
+                    requests.add(request.data)
+                    if (request.data == photo.original) {
+                        coil.request.SuccessResult(android.graphics.drawable.BitmapDrawable(context.resources, bitmap),
+                            request, coil.decode.DataSource.NETWORK)
+                    } else {
+                        coil.request.ErrorResult(null, request, java.io.IOException("preview unavailable"))
+                    }
+                })
+            }
+            .build()
+        var gallery: GalleryRequest? = null
+        coil.Coil.setImageLoader(loader)
+        try {
+            compose.setContent {
+                ReviewTheme(JSONObject()) {
+                    CompositionLocalProvider(LocalActions provides UiActions(model, { gallery = it }, {}, {})) {
+                        MediaGrid(post)
+                    }
+                }
+            }
+            val tile = compose.onNodeWithContentDescription("测试照片")
+            compose.waitUntil(5_000) { requests.contains(photo.original) }
+            compose.waitUntil(5_000) {
+                tile.performClick()
+                gallery?.sourceImage != null
+            }
+            compose.onNodeWithText("Failed to load image").assertDoesNotExist()
+            Assert.assertEquals(listOf(photo.url, photo.original), requests.toList())
+            Assert.assertEquals(photo, gallery?.media?.get(gallery!!.index))
+        } finally {
+            coil.Coil.reset()
+            loader.shutdown()
+        }
+    }
+    @Test fun searchFieldSubmitAndResultFiltersHonorHapticSetting() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val state = ReaderState(screens = listOf(ReaderScreen(Feed("SearchTimeline", "照片", "搜索结果", "Top"))))
+        var enabled by mutableStateOf(true)
+        val events = mutableListOf<HapticFeedbackType>()
+        val feedback = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                events.add(hapticFeedbackType)
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalHapticFeedback provides feedback,
+                LocalActions provides UiActions(model, {}, {}, {}),
+            ) {
+                ReviewTheme(JSONObject().put("haptics", enabled)) {
+                    SearchResults(model, state, rememberLazyListState())
+                }
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        val submit = compose.onNodeWithContentDescription("搜索")
+        val filter = compose.onNodeWithText("最新")
+        field.performTouchInput { down(center); cancel() }
+        compose.runOnIdle { Assert.assertTrue(events.isEmpty()) }
+        field.performTouchInput { click() }
+        field.assertIsFocused()
+        compose.runOnIdle { Assert.assertEquals(listOf(HapticFeedbackType.VirtualKey), events) }
+        field.performImeAction()
+        submit.performClick()
+        filter.performClick()
+        compose.runOnIdle {
+            Assert.assertEquals(List(4) { HapticFeedbackType.VirtualKey }, events)
+            enabled = false
+        }
+        field.performTouchInput { click() }
+        submit.performClick()
+        filter.performClick()
+        compose.runOnIdle { Assert.assertEquals(4, events.size) }
     }
     @Test fun progressRetainsFlutterSizeAndAccessibilityWhenConstrained() {
         activity.setup()

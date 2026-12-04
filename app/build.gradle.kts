@@ -10,8 +10,8 @@ android {
         applicationId = "com.review.x"
         minSdk = 24
         targetSdk = 36
-        versionCode = 157
-        versionName = "2.1.15"
+        versionCode = 158
+        versionName = "2.1.16"
         ndk { abiFilters.add("arm64-v8a") }
     }
     signingConfigs {
@@ -39,7 +39,9 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public") }
+        if (System.getenv("GITHUB_ACTIONS") != "true") {
+            unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public") }
+        }
     }
     packaging { jniLibs.excludes.addAll(listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")) }
 }
