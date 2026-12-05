@@ -1429,24 +1429,22 @@ class UiParityTest {
     @Test fun exploreSearchOpensFocusedPageAndRestoresTrendPosition() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
+        compose.runOnUiThread { model.selectRoot(1) }
         val trends = List(20) { Trend("测试趋势 $it", "技术", "20 条帖子") }
         compose.setContent {
             val state by model.state.collectAsState()
-            val shown = state.copy(accountId = "test", screens = state.screens.map { screen ->
+            val shown = state.copy(accountId = "test", restoring = false, screens = state.screens.map { screen ->
                 if (screen.feed.kind == "Explore") screen.copy(trends = trends, loaded = true) else screen
             })
             ReviewTheme(JSONObject().put("theme_mode", 2).put("key_is_pure_black_dark", true)) {
                 Surface(color = LocalChrome.current.background) { ReaderApp(model, shown) }
             }
         }
-        compose.waitUntil(5_000) { !model.state.value.restoring }
-        compose.runOnIdle { model.selectRoot(1) }
         compose.onNodeWithText("搜索 X").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
         capture("explore-search-entry")
 
-        val trendList = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)
-        compose.onNode(trendList and hasAnyDescendant(hasText("测试趋势 0"))).performScrollToIndex(7)
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("测试趋势 0"))).performScrollToIndex(7)
         val trend = compose.onNodeWithText("测试趋势 7")
         val top = trend.fetchSemanticsNode().boundsInRoot.top
         val exploreKey = model.state.value.screen.key
