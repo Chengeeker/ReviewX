@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -19,8 +20,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
@@ -119,30 +118,60 @@ fun weightName(delta:Int)=when(delta){-100->"偏细";100->"中等";200->"偏粗"
     val value=LocalReading.current.optDouble(key).toFloat();var draft by remember(value) {mutableFloatStateOf(value)}
     Column(Modifier.padding(horizontal=16.dp,vertical=8.dp)){Text(if(percent)title else "$title ${"%.1f".format(draft)}",style=flutterTileTitle());if(percent)Text("${(draft*100).roundToInt()}%",style=flutterTileSubtitle());OriginalSlider(draft,{draft=it;model.previewReading(key,it.toDouble())},min..max,divisions,onFinished={model.setReading(key,draft.toDouble())},label=if(percent)"${(draft*100).toInt()}%"else null)}
 }
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun ReadingSettings(model:ReaderViewModel) {
-    val settings=LocalReading.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {val previewHeight=minOf(maxHeight/2,360.dp);Column {
-        Box(Modifier.fillMaxWidth().height(previewHeight).clipToBounds()) {ReadingPreview()}
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom=12.dp)) {
-            linkedMapOf("relativeTime" to "相对时间","showYear" to "显示年份","showWeekday" to "显示星期","showSeconds" to "显示秒数","utcTime" to "使用 UTC 时间","showSource" to "显示发布来源","grokAutoTranslate" to "自动翻译外文推文","showBanner" to "显示主页背景图","cardBackground" to "帖子背景","largeImages" to "单图保留图片比例","defaultMutedVideo" to "默认静音播放视频","coloredLinks" to "链接使用主题色","showSensitive" to "直接显示标记为敏感的媒体","saveHistory" to "记录本机浏览历史").forEach { (key,title)->SettingSwitch(title,settings.optBoolean(key),{model.setReading(key,it)}) }
-            var quality by remember {mutableStateOf(false)}
-            SettingRow("默认视频清晰度",qualityName(settings.str("videoQuality")),onClick={quality=true},trailing={Glyph("arrow_drop_down")})
-            if(quality)FlutterBottomSheet(onDismissRequest={quality=false},shape=RoundedCornerShape(topStart=16.dp,topEnd=16.dp)) {Column(Modifier.navigationBarsPadding()) {
-                Text("默认视频清晰度",Modifier.padding(start=20.dp,top=16.dp,end=20.dp,bottom=8.dp),fontSize=16.sp,fontWeight=FontWeight.Bold)
-                listOf("balanced" to "大幅降低缓冲与卡顿，秒开播放，画质适合移动屏幕","high" to "保持最高码率，需要极佳的网络带宽与代理环境","data_saver" to "消耗流量极低，弱网环境下播放更顺畅").forEach {(key,subtitle)->SettingRow(qualityName(key),subtitle,onClick={model.setReading("videoQuality",key);quality=false},trailing={if(settings.str("videoQuality")==key)Glyph("check_rounded",color=MaterialTheme.colorScheme.primary)})}
-                Spacer(Modifier.height(8.dp))
-            }}
+@Composable
+fun ReadingSettings(model: ReaderViewModel) {
+    val settings = LocalReading.current
+    val aligned = settings.optBoolean(HOME_POST_CONTENT_COLUMN, true)
+    var chooseLayout by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
+        SettingRow(
+            "首页帖子排版", if (aligned) "头像分栏" else "经典全宽",
+            onClick = { chooseLayout = true },
+            trailing = { Glyph("arrow_drop_down") },
+        )
+        ReadingPreview(aligned)
+        FlutterDivider()
+        linkedMapOf("relativeTime" to "相对时间","showYear" to "显示年份","showWeekday" to "显示星期","showSeconds" to "显示秒数","utcTime" to "使用 UTC 时间","showSource" to "显示发布来源","grokAutoTranslate" to "自动翻译外文推文","showBanner" to "显示主页背景图","cardBackground" to "帖子背景","largeImages" to "单图保留图片比例","defaultMutedVideo" to "默认静音播放视频","coloredLinks" to "链接使用主题色","showSensitive" to "直接显示标记为敏感的媒体","saveHistory" to "记录本机浏览历史").forEach { (key,title)->SettingSwitch(title,settings.optBoolean(key),{model.setReading(key,it)}) }
+        var quality by remember {mutableStateOf(false)}
+        SettingRow("默认视频清晰度",qualityName(settings.str("videoQuality")),onClick={quality=true},trailing={Glyph("arrow_drop_down")})
+        if(quality)FlutterBottomSheet(onDismissRequest={quality=false},shape=RoundedCornerShape(topStart=16.dp,topEnd=16.dp)) {Column(Modifier.navigationBarsPadding()) {
+            Text("默认视频清晰度",Modifier.padding(start=20.dp,top=16.dp,end=20.dp,bottom=8.dp),fontSize=16.sp,fontWeight=FontWeight.Bold)
+            listOf("balanced" to "大幅降低缓冲与卡顿，秒开播放，画质适合移动屏幕","high" to "保持最高码率，需要极佳的网络带宽与代理环境","data_saver" to "消耗流量极低，弱网环境下播放更顺畅").forEach {(key,subtitle)->SettingRow(qualityName(key),subtitle,onClick={model.setReading("videoQuality",key);quality=false},trailing={if(settings.str("videoQuality")==key)Glyph("check_rounded",color=MaterialTheme.colorScheme.primary)})}
+            Spacer(Modifier.height(8.dp))
+        }}
 
-            ReadingSlider("帖子与文章正文字号","fontSize",12f,24f,120,model);ReadingSlider("正文行距","lineHeight",1.1f,2f,9,model);ReadingSlider("图片圆角","imageRadius",0f,28f,280,model)
+        ReadingSlider("帖子与文章正文字号","fontSize",12f,24f,120,model);ReadingSlider("正文行距","lineHeight",1.1f,2f,9,model);ReadingSlider("图片圆角","imageRadius",0f,28f,280,model)
+    }
+    if (chooseLayout) FlutterBottomSheet(onDismissRequest = { chooseLayout = false }) {
+        Text("首页帖子排版", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.selectableGroup()) {
+            Choice("头像分栏", aligned, onClick = {
+                model.setReading(HOME_POST_CONTENT_COLUMN, true)
+                chooseLayout = false
+            }, subtitle = "正文、图片和互动在头像右侧对齐")
+            Choice("经典全宽", !aligned, onClick = {
+                model.setReading(HOME_POST_CONTENT_COLUMN, false)
+                chooseLayout = false
+            }, subtitle = "正文和图片使用整行宽度")
         }
-    }}
+        Spacer(Modifier.height(8.dp))
+    }
 }
+
 fun qualityName(key:String)=when(key){"high"->"最高画质 (1080p/原画)";"data_saver"->"省流模式 (480p/360p)";else->"优先流畅 (720p/智能推荐)"}
-@Composable fun ReadingPreview() {
-    val post=remember {Post("reading-style-preview",User("preview-author","Review X","reviewx","","",verified=true),"A quiet moment. #日常 https://example.com",java.time.Instant.now().minusSeconds(300).toString(),listOf(Media("https://picsum.photos/id/1015/1200/500","",false,1200,500)),null,null,"",128,12,24,"记录生活中的片刻。#日常 https://example.com",false,views=2048,source="Review X")}
-    Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top,unbounded=true).pointerInput(Unit){awaitPointerEventScope {while(true)awaitPointerEvent(PointerEventPass.Initial).changes.forEach {it.consume()}}}) {PostCard(post)}
+
+@Composable
+private fun ReadingPreview(aligned: Boolean) {
+    val post = remember {
+        Post("reading-style-preview", User("preview-author", "Review X", "reviewx", "", "", verified = true),
+            "A quiet moment. #日常 https://example.com", java.time.Instant.now().minusSeconds(300).toString(),
+            listOf(Media("", "演示配图", false, 600, 250)), null, null, "", 128, 12, 24,
+            "记录生活中的片刻。#日常 https://example.com", false, views = 2048, source = "Review X")
+    }
+    PostCard(post, homeLayout = aligned, previewMedia = painterResource(R.drawable.reading_preview_landscape))
 }
+
 @Composable fun NetworkSettings(model:ReaderViewModel) {
     val initial=remember {runCatching {NetworkConfig.parse(JSONObject(model.settings.string("network_config","{}")))}.getOrDefault(NetworkConfig())}
     var mode by rememberSaveable {mutableStateOf(initial.mode)};var host by rememberSaveable {mutableStateOf(initial.host)};var port by rememberSaveable {mutableStateOf(if(initial.port>0)initial.port.toString() else "")};var busy by remember {mutableStateOf(false)};var result by remember {mutableStateOf<String?>(null)};var menu by remember {mutableStateOf(false)};val scope=rememberCoroutineScope()

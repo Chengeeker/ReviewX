@@ -363,6 +363,59 @@ class UiParityTest {
         Assert.assertTrue(layouts.single().layoutInput.style.color.red>.5f)
         capture("settings-dark-liquid")
     }
+    @Test fun readingLayoutSwitchUpdatesTheFullOfflinePreviewAndBothHomeFeeds() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        var readingPage by mutableStateOf(true)
+        var feed by mutableStateOf(Feed())
+        val post = Post("123", User("1", "排版作者", "layout", "", ""), "首页排版验证", "",
+            emptyList(), null, null, "", 0, 0, 0, "", false)
+        compose.setContent {
+            val settings by model.settings.changes.collectAsState()
+            ReviewTheme(JSONObject(settings.toString()).put("theme_mode", 2)) {
+                Surface(color = LocalChrome.current.background) {
+                    CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, {})) {
+                        if (readingPage) ReadingSettings(model)
+                        else TimelineScreen(model, ReaderState(screens = listOf(ReaderScreen(feed, posts = listOf(post), loaded = true))),
+                            rememberLazyListState(), bottom = 0)
+                    }
+                }
+            }
+        }
+        fun previewLeft(): Float {
+            val body = compose.onNodeWithText("A quiet moment.", substring = true, useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val image = compose.onNodeWithContentDescription("演示配图", useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val reply = compose.onNodeWithContentDescription("回复", useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val settings = compose.onNodeWithText("相对时间", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            Assert.assertEquals(body.left, image.left, 1f)
+            Assert.assertTrue("The complete post actions fit below the image and before the settings", image.bottom < reply.top && reply.bottom < settings.top)
+            compose.onNodeWithText("Failed to load image").assertDoesNotExist()
+            return body.left
+        }
+        val alignedLeft = previewLeft()
+        capture("reading-preview-aligned")
+        compose.onNodeWithText("首页帖子排版").performClick()
+        compose.onNode(hasText("头像分栏") and isSelected()).assertExists()
+        compose.onNodeWithText("经典全宽").performClick()
+        Assert.assertFalse(model.settings.reading().getBoolean(HOME_POST_CONTENT_COLUMN))
+        Assert.assertTrue(previewLeft() < alignedLeft)
+        capture("reading-preview-classic")
+        compose.runOnIdle { readingPage = false }
+        for (kind in listOf("HomeTimeline", "HomeLatestTimeline")) {
+            compose.runOnIdle { feed = Feed(kind) }
+            val author = compose.onNodeWithText("排版作者", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val body = compose.onNodeWithText("首页排版验证", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            Assert.assertTrue("Classic layout uses the full column in $kind", body.left < author.left)
+        }
+        compose.runOnIdle { model.setReading(HOME_POST_CONTENT_COLUMN, true) }
+        val author = compose.onNodeWithText("排版作者", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val body = compose.onNodeWithText("首页排版验证", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals(author.left, body.left, 1f)
+    }
+
     @Test @Config(sdk=[35]) fun loggedInFirstFrameAndRootTabTransitionKeepChromeInPlace() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
@@ -412,7 +465,8 @@ class UiParityTest {
         Assert.assertTrue("Home actions use the secondary foreground", hasColor(reply) { it == secondary })
         val menu = compose.onAllNodesWithContentDescription("帖子操作").onFirst()
         menu.performClick()
-        compose.onNodeWithText("分享帖子").assertIsDisplayed()
+        compose.onNode(isDialog()).assertExists()
+        compose.onNodeWithText("分享帖子").assertExists()
         compose.onNodeWithText("复制正文").performClick()
 
         compose.mainClock.autoAdvance = false

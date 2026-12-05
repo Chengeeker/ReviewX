@@ -46,9 +46,10 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
-          name: ReviewX-home-layout-check
+          name: ReviewX-reading-layout-check
           path: |
-            app/build/parity/logged-in-home-black-liquid.png
+            app/build/parity/reading-preview-aligned.png
+            app/build/parity/reading-preview-classic.png
             app/build/test-results/testReleaseUnitTest/TEST-*.xml
           if-no-files-found: error
           retention-days: 7

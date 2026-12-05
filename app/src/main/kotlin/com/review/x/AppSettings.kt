@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.json.JSONArray
 
+internal const val HOME_POST_CONTENT_COLUMN = "homePostContentColumn"
+
 class AppSettings(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("compose-preferences-v1", 0)
     private val mutable = synchronized(stores) { stores.getOrPut(context.applicationContext.filesDir.absolutePath) { MutableStateFlow(read()) } }
@@ -54,7 +56,7 @@ class AppSettings(context: Context) {
         fun localBackupKey(key: String): Boolean = key in appearanceKeys || key in setOf("reading_settings", "network_config", "refresh_rate", "notification_enabled", "notification_likes", "notification_reposts", "notification_followers", "notification_replies", "notification_mentions", "notification_other", "auto_clear_cache_threshold_mb") ||
             Regex("^(history_|search_history_|notification_seen_)\\d+$").matches(key) || Regex("^reviewx_xcache_v1_\\d+_(profile|timeline_for_you|timeline_following)$").matches(key)
         fun validatedReading(input: JSONObject): JSONObject {
-            val defaults = JSONObject("""{"relativeTime":true,"showYear":false,"showWeekday":false,"showSeconds":false,"utcTime":false,"showSource":false,"grokAutoTranslate":false,"showBanner":true,"cardBackground":true,"fontSize":16.0,"appTextScale":1.0,"lineHeight":1.5,"largeImages":true,"defaultMutedVideo":false,"imageRadius":16.0,"coloredLinks":true,"saveHistory":true,"storageFolder":"default","imageStorageFolder":"default","videoStorageFolder":"default","videoQuality":"balanced","showSensitive":false}""")
+            val defaults = JSONObject("""{"$HOME_POST_CONTENT_COLUMN":true,"relativeTime":true,"showYear":false,"showWeekday":false,"showSeconds":false,"utcTime":false,"showSource":false,"grokAutoTranslate":false,"showBanner":true,"cardBackground":true,"fontSize":16.0,"appTextScale":1.0,"lineHeight":1.5,"largeImages":true,"defaultMutedVideo":false,"imageRadius":16.0,"coloredLinks":true,"saveHistory":true,"storageFolder":"default","imageStorageFolder":"default","videoStorageFolder":"default","videoQuality":"balanced","showSensitive":false}""")
             defaults.keys().asSequence().toList().forEach { key ->
                 val value = input.opt(key)
                 when (defaults.get(key)) {
