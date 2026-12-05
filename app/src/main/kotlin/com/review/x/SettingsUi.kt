@@ -169,7 +169,7 @@ private fun ReadingPreview(aligned: Boolean) {
             listOf(Media("", "演示配图", false, 600, 250)), null, null, "", 128, 12, 24,
             "记录生活中的片刻。#日常 https://example.com", false, views = 2048, source = "Review X")
     }
-    PostCard(post, homeLayout = aligned, previewMedia = painterResource(R.drawable.reading_preview_landscape))
+    PostCard(post, homeLayout = aligned, homeFeed = true, previewMedia = painterResource(R.drawable.reading_preview_landscape))
 }
 
 @Composable fun NetworkSettings(model:ReaderViewModel) {
