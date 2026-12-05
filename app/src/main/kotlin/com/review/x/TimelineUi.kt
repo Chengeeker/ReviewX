@@ -130,6 +130,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
     val screen=state.screen;val actions=LocalActions.current
     val userList=screen.feed.kind in listOf("Followers","Following") || screen.feed.kind=="SearchTimeline"&&screen.feed.option=="People"
     val detail = screen.feed.kind == "TweetDetail"
+    val homeLayout = screen.feed.kind == "HomeTimeline" || screen.feed.kind == "HomeLatestTimeline"
     if(detail&&screen.selectedPost==null){DetailLoading(screen.error){model.load()};return}
     val known=remember(detail,screen.posts,screen.selectedPost){
         if (detail) screen.posts.associateBy {it.id}+listOfNotNull(screen.selectedPost).associateBy {it.id}
@@ -192,7 +193,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                     val visited = mutableSetOf(post.id)
                     while(ancestor!=null && ancestor.id!=screen.selectedPost?.id && depth<2 && visited.add(ancestor.id)){depth++;ancestor=known[ancestor.replyToId]}
                 }
-                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),replyParent=parent,showParentPreview=parent?.id!=screen.selectedPost?.id,connectedAbove=!detail&&index>0&&continues(screen.posts[index-1],post),connectedBelow=!detail&&index<screen.posts.lastIndex&&continues(post,screen.posts[index+1]))}
+                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),replyParent=parent,showParentPreview=parent?.id!=screen.selectedPost?.id,connectedAbove=!detail&&index>0&&continues(screen.posts[index-1],post),connectedBelow=!detail&&index<screen.posts.lastIndex&&continues(post,screen.posts[index+1]),homeLayout=homeLayout)}
             }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
@@ -264,7 +265,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
 }
 
 fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedBy==null && reply.replyToId==parent.id && (parent.conversationId.isBlank() || reply.conversationId.isBlank() || parent.conversationId==reply.conversationId)
-@Composable fun PostCard(post:Post,quoted:Boolean=false,detail:Boolean=false,replyParent:Post?=null,showParentPreview:Boolean=true,connectedAbove:Boolean=false,connectedBelow:Boolean=false) {
+@Composable fun PostCard(post:Post,quoted:Boolean=false,detail:Boolean=false,replyParent:Post?=null,showParentPreview:Boolean=true,connectedAbove:Boolean=false,connectedBelow:Boolean=false,homeLayout:Boolean=false) {
     val actions=LocalActions.current;val model=actions.model;val context=LocalContext.current;val settings=LocalReading.current;val scheme=MaterialTheme.colorScheme
     val accountState by model.state.collectAsStateWithLifecycle()
     if(model.isDeleted(post.id)){
@@ -272,62 +273,178 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
         return
     }
     var menu by remember {mutableStateOf(false)};var delete by remember {mutableStateOf(false)}
-    val connected=!quoted&&(connectedAbove||connectedBelow)
-    Column(Modifier.fillMaxWidth().drawBehind {if(connected){val color=scheme.primary.copy(alpha=.5f);drawLine(color,Offset(8.dp.toPx(),if(connectedAbove)0f else 30.dp.toPx()),Offset(8.dp.toPx(),if(connectedBelow)size.height else 30.dp.toPx()),2.dp.toPx(),StrokeCap.Round);drawLine(color,Offset(8.dp.toPx(),30.dp.toPx()),Offset(28.dp.toPx(),30.dp.toPx()),2.dp.toPx(),StrokeCap.Round)}}.padding(start=if(connected)16.dp else 0.dp)) {
-    Column(Modifier.fillMaxWidth().then(if(quoted)Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp,scheme.outlineVariant,RoundedCornerShape(16.dp)) else Modifier).background(if(settings.optBoolean("cardBackground",true))scheme.surfaceContainerLowest else Color.Transparent).hapticClickable(enabled=!detail) {model.openPost(post)}.drawBehind {if(!quoted && !connected && (post.replyToId.isNotBlank()||post.replyTo.isNotBlank()))drawLine(scheme.primary.copy(alpha=.35f),Offset(1.dp.toPx(),0f),Offset(1.dp.toPx(),size.height),2.dp.toPx())}.padding(horizontal=12.dp,vertical=10.dp)) {
-        post.repostedBy?.let {Text("↻ $it 转发了",style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(bottom=8.dp))}
-        Row(verticalAlignment=Alignment.Top) {
-            if(post.author.avatar.isBlank())Box(Modifier.size(40.dp).hapticClickable{model.openUser(post.author)},contentAlignment=Alignment.Center){Glyph("person",color=postIconColor())}else Avatar(post.author,40){model.openUser(post.author)};Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).heightIn(min=40.dp).hapticClickable {model.openUser(post.author)},verticalArrangement=Arrangement.Center){Text(post.author.name+if(post.author.verified)" ✓"else "",maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleSmall);Row{Text("@${post.author.handle}",Modifier.weight(1f,fill=false),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall);if(parseDate(post.created)!=null)Text("· ${postTime(post.created,settings)}",Modifier.weight(1f,fill=false).padding(start=6.dp),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}}
-            Box {IconButton(onClick=hapticClick {menu=true},modifier=Modifier.size(40.dp)){Glyph("more_vert",size=24,color=postIconColor())};DropdownMenu(menu,{menu=false}) {
-                fun close(action:()->Unit) {menu=false;action()}
-                DropdownMenuItem(text={Text("复制正文")},onClick={close {NativeServices.copy(context,post.text)}})
-                DropdownMenuItem(text={Text("复制链接")},onClick={close {NativeServices.copy(context,post.url)}})
-                DropdownMenuItem(text={Text("在应用内浏览")},onClick={close {runCatching {NativeServices.open(context,post.url)}.onFailure {model.message("无法打开浏览器")}}})
-                DropdownMenuItem(text={Text("回复")},onClick={close {actions.compose(ComposeRequest(reply=post))}})
-                DropdownMenuItem(text={Text("引用")},onClick={close {actions.compose(ComposeRequest(quote=post))}})
-                DropdownMenuItem(text={Text(if(post.bookmarked)"移除书签" else "保存到书签")},enabled=!model.blocked(post.id),onClick={close {model.mutate(post,"bookmark")}})
-                if(post.reposted)DropdownMenuItem(text={Text("撤销转推")},enabled=!model.blocked(post.id),onClick={close {model.mutate(post,"repost")}})
-                if(accountState.accountId==post.author.id)DropdownMenuItem(text={Text("删除帖子",color=scheme.error)},enabled=!model.blocked(post.id),onClick={close {delete=true}})
-            }}
-        }
-        Spacer(Modifier.height(12.dp))
-        if(post.replyTo.isNotBlank()||post.replyToId.isNotBlank())Column(Modifier.padding(bottom=8.dp)) {Row(verticalAlignment=Alignment.CenterVertically) {Glyph("subdirectory_arrow_right",size=16,color=scheme.primary);Spacer(Modifier.width(6.dp));Text((replyParent?.author?.handle?:post.replyTo).let {if(it.isBlank())"回复帖子"else "回复 @"+it},style=MaterialTheme.typography.labelMedium,color=scheme.primary)};if(replyParent!=null&&showParentPreview)Surface(Modifier.padding(top=6.dp).fillMaxWidth().hapticClickable {model.openPost(replyParent)},shape=RoundedCornerShape(8.dp),color=scheme.surfaceContainerHighest.copy(alpha=.5f)) {Column(Modifier.padding(10.dp)){Text(replyParent.author.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium);Text(replyParent.text.ifBlank {"查看原帖"},maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}}}
-        if(post.text.isNotBlank())Box(Modifier.padding(vertical=8.dp)){TranslatableText(post,selectable=detail,maxLines=if(detail)Int.MAX_VALUE else 12)}
-        if(settings.optBoolean("showSource") && post.source.isNotBlank())Text(post.source,style=MaterialTheme.typography.labelSmall)
-        post.article?.let {article->FlutterCard(onClick={model.open(Feed("Article",post.id,"X 文章"),post=post)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) {Column {article.cover?.let {NetworkImage(it.url,it.description,Modifier.fillMaxWidth().height(180.dp))};Column(Modifier.padding(12.dp)){Text(article.title,style=MaterialTheme.typography.titleMedium);if(article.preview.isNotBlank())Text(article.preview,maxLines=3,overflow=TextOverflow.Ellipsis);Text("阅读 X 文章 →")}}} }
-        if(post.article==null)post.linkCard?.let {card->FlutterCard(onClick={actions.link(card.url)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) {Column {if(safeMediaUrl(card.image))NetworkImage(card.image,null,Modifier.fillMaxWidth().height(150.dp));Column(Modifier.padding(12.dp)){Text(card.title,style=MaterialTheme.typography.titleSmall);Text(card.description,maxLines=2,overflow=TextOverflow.Ellipsis);Text(runCatching {java.net.URI(card.url).host}.getOrDefault(""))}}} }
-        post.poll?.let {poll->
-            val total=poll.votes.sum();val end=runCatching {Instant.parse(poll.endsAt)}.getOrNull();val ended=end?.isBefore(Instant.now())==true
-            Column(Modifier.padding(vertical=12.dp)) {
-                poll.choices.forEachIndexed {i,choice->val votes=poll.votes.getOrElse(i){0};Column(Modifier.padding(vertical=4.dp)) {
-                    Text(choice+(if(poll.selected==i+1)" ✓"else "")+" · $votes 票"+(if(total==0L)""else " · "+String.format(Locale.ROOT,"%.1f",votes*100.0/total)+"%"))
-                    LinearProgressIndicator(progress={if(total==0L)0f else votes.toFloat()/total},modifier=Modifier.fillMaxWidth(),strokeCap=StrokeCap.Butt,gapSize=0.dp,drawStopIndicator={})
-                }}
-                Text("$total 票"+(if(end==null)""else if(ended)" · 已结束"else " · 截止 "+end.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"))))
-                if(!ended)FlutterTextButton(onClick={runCatching {NativeServices.open(context,post.url)}.onFailure {model.message("无法打开浏览器")}}){Text("在 X 投票")}
+    val connected = !quoted && (connectedAbove || connectedBelow)
+    val sidePadding = if (homeLayout) 16.dp else 12.dp
+    val verticalPadding = if (homeLayout) 12.dp else 10.dp
+    val avatarSize = if (homeLayout) 38 else 40
+    val avatarGap = 10.dp
+    val secondary = scheme.onSurfaceVariant
+    val cardColor = when {
+        !settings.optBoolean("cardBackground", true) -> Color.Transparent
+        homeLayout -> scheme.surface
+        else -> scheme.surfaceContainerLowest
+    }
+    Column(
+        Modifier.fillMaxWidth().drawBehind {
+            if (connected && !homeLayout) {
+                val color = scheme.primary.copy(alpha = .5f)
+                drawLine(color, Offset(8.dp.toPx(), if (connectedAbove) 0f else 30.dp.toPx()),
+                    Offset(8.dp.toPx(), if (connectedBelow) size.height else 30.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+                drawLine(color, Offset(8.dp.toPx(), 30.dp.toPx()), Offset(28.dp.toPx(), 30.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+            }
+        }.padding(start = if (connected && !homeLayout) 16.dp else 0.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .then(if (quoted) Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp)) else Modifier)
+                .background(cardColor)
+                .hapticClickable(enabled = !detail) { model.openPost(post) }
+                .drawBehind {
+                    if (homeLayout && connected) {
+                        val start = (sidePadding + avatarSize.dp / 2).toPx()
+                        val x = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start
+                        val color = scheme.onSurface.copy(alpha = .16f)
+                        if (connectedAbove) drawLine(color, Offset(x, 0f), Offset(x, verticalPadding.toPx()), 2.dp.toPx())
+                        if (connectedBelow) drawLine(color, Offset(x, (verticalPadding + avatarSize.dp).toPx()), Offset(x, size.height), 2.dp.toPx())
+                    } else if (!homeLayout && !quoted && !connected && (post.replyToId.isNotBlank() || post.replyTo.isNotBlank())) {
+                        drawLine(scheme.primary.copy(alpha = .35f), Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), 2.dp.toPx())
+                    }
+                }
+                .padding(horizontal = sidePadding, vertical = verticalPadding)
+        ) {
+            val avatarColor = if (homeLayout) secondary else postIconColor()
+            post.repostedBy?.let {
+                Text("↻ $it 转发了", style = MaterialTheme.typography.labelMedium, color = if (homeLayout) secondary else LocalContentColor.current,
+                    modifier = Modifier.padding(start = if (homeLayout) avatarSize.dp + avatarGap else 0.dp, bottom = if (homeLayout) 6.dp else 8.dp))
+            }
+            Row(verticalAlignment = Alignment.Top) {
+                if (post.author.avatar.isBlank()) {
+                    Box(Modifier.size(avatarSize.dp).hapticClickable { model.openUser(post.author) }, contentAlignment = Alignment.Center) {
+                        Glyph("person", color = avatarColor)
+                    }
+                } else {
+                    Avatar(post.author, avatarSize) { model.openUser(post.author) }
+                }
+                Spacer(Modifier.width(avatarGap))
+                Column(Modifier.weight(1f).heightIn(min = avatarSize.dp).hapticClickable { model.openUser(post.author) },
+                    verticalArrangement = Arrangement.Center) {
+                    if (homeLayout) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(post.author.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, fontWeight = flutterWeight(700))
+                            if (post.author.verified) {
+                                Spacer(Modifier.width(4.dp))
+                                Glyph("verified", "已认证", size = 14, color = scheme.primary)
+                            }
+                        }
+                    } else {
+                        Text(post.author.name + if (post.author.verified) " ✓" else "", maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row {
+                        Text("@${post.author.handle}", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall)
+                        if (parseDate(post.created) != null) {
+                            Text("· ${postTime(post.created, settings)}", Modifier.weight(1f, fill = false).padding(start = 6.dp),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                                color = if (homeLayout) secondary else LocalContentColor.current)
+                        }
+                    }
+                }
+                Box {
+                    IconButton(onClick = hapticClick { menu = true }, modifier = Modifier.size(if (homeLayout) 48.dp else 40.dp)) {
+                        Glyph("more_vert", if (homeLayout) "帖子操作" else null, size = if (homeLayout) 18 else 24, color = avatarColor)
+                    }
+                    DropdownMenu(menu, { menu = false }) {
+                        fun close(action:()->Unit) {menu=false;action()}
+                        DropdownMenuItem(text={Text("复制正文")},onClick={close {NativeServices.copy(context,post.text)}})
+                        DropdownMenuItem(text={Text("复制链接")},onClick={close {NativeServices.copy(context,post.url)}})
+                        DropdownMenuItem(text={Text("在应用内浏览")},onClick={close {runCatching {NativeServices.open(context,post.url)}.onFailure {model.message("无法打开浏览器")}}})
+                        DropdownMenuItem(text={Text("回复")},onClick={close {actions.compose(ComposeRequest(reply=post))}})
+                        DropdownMenuItem(text={Text("引用")},onClick={close {actions.compose(ComposeRequest(quote=post))}})
+                        DropdownMenuItem(text={Text(if(post.bookmarked)"移除书签" else "保存到书签")},enabled=!model.blocked(post.id),onClick={close {model.mutate(post,"bookmark")}})
+                        if(post.reposted)DropdownMenuItem(text={Text("撤销转推")},enabled=!model.blocked(post.id),onClick={close {model.mutate(post,"repost")}})
+                        if (homeLayout) DropdownMenuItem(text = { Text("分享帖子") }, onClick = {
+                            close { NativeServices.share(context, post.url, "分享帖子") }
+                        })
+                        if(accountState.accountId==post.author.id)DropdownMenuItem(text={Text("删除帖子",color=scheme.error)},enabled=!model.blocked(post.id),onClick={close {delete=true}})
+                    }
+                }
+            }
+            Spacer(Modifier.height(if (homeLayout) 2.dp else 12.dp))
+            Column(Modifier.fillMaxWidth().padding(start = if (homeLayout) avatarSize.dp + avatarGap else 0.dp)) {
+                if(post.replyTo.isNotBlank()||post.replyToId.isNotBlank())Column(Modifier.padding(bottom=8.dp)) {Row(verticalAlignment=Alignment.CenterVertically) {Glyph("subdirectory_arrow_right",size=16,color=scheme.primary);Spacer(Modifier.width(6.dp));Text((replyParent?.author?.handle?:post.replyTo).let {if(it.isBlank())"回复帖子"else "回复 @"+it},style=MaterialTheme.typography.labelMedium,color=scheme.primary)};if(replyParent!=null&&showParentPreview)Surface(Modifier.padding(top=6.dp).fillMaxWidth().hapticClickable {model.openPost(replyParent)},shape=RoundedCornerShape(8.dp),color=scheme.surfaceContainerHighest.copy(alpha=.5f)) {Column(Modifier.padding(10.dp)){Text(replyParent.author.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium);Text(replyParent.text.ifBlank {"查看原帖"},maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}}}
+                if(post.text.isNotBlank())Box(Modifier.padding(top=if(homeLayout) 2.dp else 8.dp,bottom=8.dp)){TranslatableText(post,selectable=detail,maxLines=if(detail)Int.MAX_VALUE else 12)}
+                if(settings.optBoolean("showSource") && post.source.isNotBlank())Text(post.source,style=MaterialTheme.typography.labelSmall)
+                post.article?.let {article->FlutterCard(onClick={model.open(Feed("Article",post.id,"X 文章"),post=post)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) {Column {article.cover?.let {NetworkImage(it.url,it.description,Modifier.fillMaxWidth().height(180.dp))};Column(Modifier.padding(12.dp)){Text(article.title,style=MaterialTheme.typography.titleMedium);if(article.preview.isNotBlank())Text(article.preview,maxLines=3,overflow=TextOverflow.Ellipsis);Text("阅读 X 文章 →")}}} }
+                if(post.article==null)post.linkCard?.let {card->FlutterCard(onClick={actions.link(card.url)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) {Column {if(safeMediaUrl(card.image))NetworkImage(card.image,null,Modifier.fillMaxWidth().height(150.dp));Column(Modifier.padding(12.dp)){Text(card.title,style=MaterialTheme.typography.titleSmall);Text(card.description,maxLines=2,overflow=TextOverflow.Ellipsis);Text(runCatching {java.net.URI(card.url).host}.getOrDefault(""))}}} }
+                post.poll?.let {poll->
+                    val total=poll.votes.sum();val end=runCatching {Instant.parse(poll.endsAt)}.getOrNull();val ended=end?.isBefore(Instant.now())==true
+                    Column(Modifier.padding(vertical=12.dp)) {
+                        poll.choices.forEachIndexed {i,choice->val votes=poll.votes.getOrElse(i){0};Column(Modifier.padding(vertical=4.dp)) {
+                            Text(choice+(if(poll.selected==i+1)" ✓"else "")+" · $votes 票"+(if(total==0L)""else " · "+String.format(Locale.ROOT,"%.1f",votes*100.0/total)+"%"))
+                            LinearProgressIndicator(progress={if(total==0L)0f else votes.toFloat()/total},modifier=Modifier.fillMaxWidth(),strokeCap=StrokeCap.Butt,gapSize=0.dp,drawStopIndicator={})
+                        }}
+                        Text("$total 票"+(if(end==null)""else if(ended)" · 已结束"else " · 截止 "+end.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"))))
+                        if(!ended)FlutterTextButton(onClick={runCatching {NativeServices.open(context,post.url)}.onFailure {model.message("无法打开浏览器")}}){Text("在 X 投票")}
+                    }
+                }
+                if(post.media.isNotEmpty())MediaGrid(post,detail)
+                if(post.quote!=null && !quoted) {Row(Modifier.padding(top=8.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){Glyph("format_quote",size=16);Spacer(Modifier.width(6.dp));Text("引用 @${post.quote.author.handle} 的帖子",style=MaterialTheme.typography.labelMedium)};PostCard(model.effective(post.quote),quoted=true)}
+                if (!quoted) PostActionRow(homeLayout) { modifier, tint ->
+                    ActionCell("回复", "chat_bubble_outline", compact(post.replies), modifier, tint, enabled = !detail) { model.openPost(post) }
+                    ActionCell("转发", "repeat", compact(post.reposts), modifier, if (post.reposted) scheme.primary else tint,
+                        !model.blocked(post.id)) { model.mutate(post, "repost") }
+                    ActionCell("喜欢", if (post.liked) "favorite" else "favorite_border", compact(post.likes), modifier,
+                        if (post.liked) scheme.error else tint, !model.blocked(post.id)) { model.mutate(post, "like") }
+                    ActionCell("查看次数", "bar_chart_rounded", compact(post.views), modifier, tint, enabled = false) {}
+                    ActionCell("书签", if (post.bookmarked) "bookmark" else "bookmark_border_rounded", null, modifier,
+                        if (post.bookmarked) scheme.primary else tint, !model.blocked(post.id)) { model.mutate(post, "bookmark") }
+                    if (!homeLayout) ActionCell("分享", "share_outlined", null, modifier) { NativeServices.share(context, post.url, "分享帖子") }
+                }
+                if(post.id in accountState.uncertain)Text("操作结果待核对，请刷新后再操作",Modifier.padding(top=8.dp))
             }
         }
-        if(post.media.isNotEmpty())MediaGrid(post,detail)
-        if(post.quote!=null && !quoted) {Row(Modifier.padding(top=8.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){Glyph("format_quote",size=16);Spacer(Modifier.width(6.dp));Text("引用 @${post.quote.author.handle} 的帖子",style=MaterialTheme.typography.labelMedium)};PostCard(model.effective(post.quote),quoted=true)}
-        if(!quoted)Row(Modifier.padding(top=2.dp)) {
-            ActionCell("回复","chat_bubble_outline",compact(post.replies),enabled=!detail,onClick={model.openPost(post)})
-            ActionCell("转发","repeat",compact(post.reposts),if(post.reposted)scheme.primary else null,!model.blocked(post.id)){model.mutate(post,"repost")}
-            ActionCell("喜欢",if(post.liked)"favorite" else "favorite_border",compact(post.likes),if(post.liked)scheme.error else null,!model.blocked(post.id)){model.mutate(post,"like")}
-            ActionCell("查看次数","bar_chart_rounded",compact(post.views),enabled=false,onClick={})
-            ActionCell("书签",if(post.bookmarked)"bookmark" else "bookmark_border_rounded",null,if(post.bookmarked)scheme.primary else null,!model.blocked(post.id)){model.mutate(post,"bookmark")}
-            ActionCell("分享","share_outlined",null,onClick={NativeServices.share(context,post.url,"分享帖子")})
-        }
-        if(post.id in accountState.uncertain)Text("操作结果待核对，请刷新后再操作",Modifier.padding(top=8.dp))
-    }
-    if(!quoted && !connectedBelow)HorizontalDivider(thickness=1.dp,color=scheme.outlineVariant)
+        if (!quoted && !connectedBelow) HorizontalDivider(
+            modifier = Modifier.padding(start = if (homeLayout) sidePadding + avatarSize.dp + avatarGap else 0.dp,
+                end = if (homeLayout) sidePadding else 0.dp),
+            thickness = if (homeLayout) .5.dp else 1.dp,
+            color = if (homeLayout) scheme.onSurface.copy(alpha = .14f) else scheme.outlineVariant,
+        )
     }
     if(delete)FlutterAlertDialog(onDismissRequest={delete=false},title={Text("删除帖子？")},text={Text("删除后无法恢复。")},confirmButton={FlutterTextButton(onClick={delete=false;model.mutate(post,"delete")}){Text("删除")}},dismissButton={FlutterTextButton(onClick={delete=false}){Text("取消")}})
 }
 @Composable private fun postIconColor() = if (LocalDarkTheme.current) Color.White else Color(0xDD000000)
 
-@Composable private fun RowScope.ActionCell(label:String,icon:String,count:String?,color:Color?=null,enabled:Boolean=true,onClick:()->Unit) {
-    Row(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(18.dp)).hapticClickable(enabled=enabled,onClickLabel=label,onClick=onClick),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {Glyph(icon,label,size=17,color=color ?: postIconColor());if(count!=null){Spacer(Modifier.width(3.dp));Text(count,fontSize=11.sp,color=color ?: MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)}}
+@Composable
+private fun PostActionRow(homeLayout: Boolean, content: @Composable (Modifier, Color?) -> Unit) {
+    if (homeLayout) {
+        val tint = MaterialTheme.colorScheme.onSurfaceVariant
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            content(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), tint)
+        }
+    } else {
+        Row(Modifier.padding(top = 2.dp)) {
+            content(Modifier.weight(1f).height(40.dp), null)
+        }
+    }
+}
+
+@Composable
+private fun ActionCell(
+    label: String, icon: String, count: String?, modifier: Modifier, color: Color? = null,
+    enabled: Boolean = true, onClick: () -> Unit,
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(18.dp)).hapticClickable(enabled = enabled, onClickLabel = label, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        Glyph(icon, label, size = 17, color = color ?: postIconColor())
+        if (count != null) {
+            Spacer(Modifier.width(3.dp))
+            Text(count, fontSize = 11.sp, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
 }
 fun compact(n:Long)=when {n>=1000000->"%.1f".format(Locale.ROOT,n/1000000.0).removeSuffix(".0")+"M";n>=1000->"%.1f".format(Locale.ROOT,n/1000.0).removeSuffix(".0")+"K";else->n.toString()}
 fun parseDate(raw:String):ZonedDateTime?=runCatching {ZonedDateTime.parse(raw,DateTimeFormatter.ofPattern("EEE MMM dd HH:mm:ss Z yyyy",Locale.US))}.getOrNull() ?: runCatching {Instant.parse(raw).atZone(ZoneOffset.UTC)}.getOrNull()

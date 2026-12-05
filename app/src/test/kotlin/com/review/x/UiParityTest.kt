@@ -383,7 +383,9 @@ class UiParityTest {
         compose.onNodeWithText("为你推荐").assertIsDisplayed()
         compose.onNodeWithText("正在关注").assertIsDisplayed()
         val title = compose.onNodeWithText("ReviewX").fetchSemanticsNode().boundsInRoot
-        val postBounds = compose.onNodeWithText("首屏图层验证").fetchSemanticsNode().boundsInRoot
+        val postBounds = compose.onNodeWithText("首屏图层验证", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val authorBounds = compose.onAllNodesWithText("首屏作者", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals("The author and body share the same column", authorBounds.left, postBounds.left, 1f)
         val nav = compose.onNodeWithText("首页").fetchSemanticsNode().boundsInRoot
         Assert.assertTrue(postBounds.top > title.bottom)
         val reference = JSONObject(File("../reference/layout/metrics.json").readText())
@@ -402,7 +404,16 @@ class UiParityTest {
         })
         val reply = compose.onAllNodesWithContentDescription("回复", useUnmergedTree = true)
             .onFirst().fetchSemanticsNode().boundsInRoot
-        Assert.assertTrue("Original dark reply icon has white ink", hasColor(reply) { it == android.graphics.Color.WHITE })
+        var secondary = 0
+        compose.runOnIdle {
+            secondary = JSONObject(activity.get().assets.open("flutter_theme_tokens.json").bufferedReader().use { it.readText() })
+                .getJSONObject("black_0").getJSONObject("colors").getLong("onSurfaceVariant").toInt()
+        }
+        Assert.assertTrue("Home actions use the secondary foreground", hasColor(reply) { it == secondary })
+        val menu = compose.onAllNodesWithContentDescription("帖子操作").onFirst()
+        menu.performClick()
+        compose.onNodeWithText("分享帖子").assertIsDisplayed()
+        compose.onNodeWithText("复制正文").performClick()
 
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread {

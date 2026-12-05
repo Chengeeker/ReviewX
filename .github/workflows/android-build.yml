@@ -44,3 +44,11 @@ jobs:
             SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ReviewX-home-layout-check
+          path: |
+            app/build/parity/logged-in-home-black-liquid.png
+            app/build/test-results/testReleaseUnitTest/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
