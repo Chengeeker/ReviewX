@@ -1445,7 +1445,8 @@ class UiParityTest {
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
         capture("explore-search-entry")
 
-        compose.onNode(hasScrollAction()).performScrollToIndex(7)
+        val trendList = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)
+        compose.onNode(trendList and hasAnyDescendant(hasText("测试趋势 0"))).performScrollToIndex(7)
         val trend = compose.onNodeWithText("测试趋势 7")
         val top = trend.fetchSemanticsNode().boundsInRoot.top
         val exploreKey = model.state.value.screen.key
