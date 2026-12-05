@@ -138,7 +138,10 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                     val root = state.screens.size == 1
                     val profile = state.screen.profile
                     val list = lists.getOrPut(listKey(state.screen)) { LazyListState() }
-                    val frosted = (root && state.rootTab != 2) ||
+                    val homeReading = root && state.rootTab == 0 && state.loggedIn
+                    val detailReading = state.screen.feed.kind in setOf("Article", "TweetDetail")
+                    val bars = rememberReadingBars(state.screen.key to state.homeTab, homeReading || detailReading)
+                    val frosted = detailReading || (root && state.rootTab != 2) ||
                         state.screen.feed.kind in setOf("Reading", "Storage", "Cache", "WebDAV", "Diagnostics", "NotificationsTimeline", "LocalHistory") ||
                         state.screen.feed.option == "account_history"
                     val floating = state.settings.optBoolean("floating_nav", true)
@@ -155,7 +158,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 overlap = root || frosted && state.screen.feed.kind != "Reading",
                                 bottomInset = navInset,
                                 header = {
-                                    HeaderSurface(frosted) {
+                                    HeaderSurface(frosted, Modifier.readingSlide(bars, top = true)) {
                                     if(root && state.rootTab==2) SettingsStatusBar()
                                     else if(state.screen.feed.kind !in setOf("Login", "SearchInput")) AppTopBar(if(root && state.rootTab==0) "ReviewX" else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
                                         height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else if(root && state.rootTab==0 && state.loggedIn)48 else 56,transparent=frosted,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
@@ -173,7 +176,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 body = { topInset ->
                                     Box(Modifier.fillMaxSize().then(
                                         if (sample) Modifier.recordBackdrop(backdrop, notify = Build.VERSION.SDK_INT < 33) else Modifier
-                                    ).background(LocalChrome.current.background)) {
+                                    ).background(LocalChrome.current.background).readingScroll(bars)) {
                                         val screenBody: @Composable (ReaderState) -> Unit = { page ->
                                             val active = page.screen.key == liveState.screen.key && page.rootTab == liveState.rootTab
                                             val pageList = lists.getOrPut(listKey(page.screen)) { LazyListState() }
@@ -219,7 +222,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 },
                                 overlay = {},
                             )
-                            if(root) Box(Modifier.align(Alignment.BottomCenter).then(if(!floating) Modifier.background(LocalChrome.current.navigation) else Modifier).windowInsetsPadding(navigationInsets).padding(bottom=if(!state.settings.optBoolean("floating_nav",true))0.dp else if(navigationInsets.getBottom(LocalDensity.current)>0)6.dp else 14.dp)) {
+                            if(root) Box(Modifier.align(Alignment.BottomCenter).readingSlide(bars, top = false).then(if(!floating) Modifier.background(LocalChrome.current.navigation) else Modifier).windowInsetsPadding(navigationInsets).padding(bottom=if(!state.settings.optBoolean("floating_nav",true))0.dp else if(navigationInsets.getBottom(LocalDensity.current)>0)6.dp else 14.dp)) {
                                 BottomNavigation(state.rootTab,{ index -> if(index==state.rootTab) scope.launch {if(list.firstVisibleItemIndex>0||list.firstVisibleItemScrollOffset>with(density){50.dp.toPx()}){previousPositions[state.screen.key]=list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset;list.animateScrollToItem(0)}else{val previous=previousPositions.remove(state.screen.key);if(previous!=null)list.animateScrollToItem(previous.first,previous.second)else list.animateScrollToItem(0)}} else model.selectRoot(index) },{ index -> if(index!=state.rootTab)model.selectRoot(index);scope.launch { list.animateScrollToItem(0);model.load() } })
                             }
                         }
@@ -407,3 +410,4 @@ private fun listKey(screen:ReaderScreen)=screen.key+":"+screen.feed.kind+
         TimelineScreen(model,state.copy(screens=listOf(screen)),lists.getOrPut(listKey(screen)){LazyListState()},24,active=active&&page==index)
     }
 }
+

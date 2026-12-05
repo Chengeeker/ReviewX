@@ -84,14 +84,21 @@ internal fun ReaderPageLayout(
 }
 
 @Composable
-internal fun HeaderSurface(frosted: Boolean, content: @Composable ColumnScope.() -> Unit) {
+internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val base = LocalChrome.current.appBar
     val backdrop = LocalBackdrop.current
     if (!frosted) {
-        Column(Modifier.fillMaxWidth(), content = content)
+        Column(modifier.fillMaxWidth(), content = content)
         return
     }
-    Box(Modifier.fillMaxWidth().clipToBounds()) {
+    val settings = LocalSettings.current
+    val glass = readingHeaderGlass(backdrop?.layer, { backdrop?.origin ?: androidx.compose.ui.geometry.Offset.Zero },
+        base, settings.optBoolean("use_liquid_glass_effect"), settings.optBoolean("translucentNavigationGlass"))
+    if (glass != null) {
+        Column(modifier.fillMaxWidth().then(glass), content = content)
+        return
+    }
+    Box(modifier.fillMaxWidth().clipToBounds()) {
         if (backdrop != null) {
             if (Build.VERSION.SDK_INT >= 31) {
                 FrostedHeaderBackdrop(backdrop, base.copy(alpha = .45f), Modifier.matchParentSize())
@@ -143,3 +150,4 @@ private fun FrostedHeaderBackdrop(backdrop: Backdrop, tint: Color, modifier: Mod
         }
     })
 }
+
