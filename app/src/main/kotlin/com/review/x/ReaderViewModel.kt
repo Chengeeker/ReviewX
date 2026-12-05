@@ -188,11 +188,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         if(sortingReplies || !mutable.value.screen.loaded)load()
     }
     fun openUser(user:User)=open(Feed("UserTweets",user.id,user.name),profile=user)
+    fun openSearch() = open(Feed("SearchInput", title = "搜索"))
     fun search(query:String,product:String="Top") {
         if(query.isBlank()) return
         session?.userId?.let { settings.addSearch(it,query) }
         val feed=Feed("SearchTimeline",query.trim(),"搜索结果",product)
-        if(mutable.value.screen.feed.kind=="SearchTimeline")replaceFeed(feed)else open(feed)
+        if(mutable.value.screen.feed.kind in setOf("SearchInput", "SearchTimeline")) replaceFeed(feed) else open(feed)
     }
     suspend fun suggestedUsers(query:String):List<User> {
         val captured=session ?: return emptyList();val epoch=accountEpoch

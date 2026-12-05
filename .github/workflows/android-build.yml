@@ -46,10 +46,10 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
-          name: ReviewX-reading-layout-check
+          name: ReviewX-search-page-check
           path: |
-            app/build/parity/reading-preview-aligned.png
-            app/build/parity/reading-preview-classic.png
+            app/build/parity/explore-search-entry.png
+            app/build/parity/search-input-page.png
             app/build/test-results/testReleaseUnitTest/TEST-*.xml
           if-no-files-found: error
           retention-days: 7

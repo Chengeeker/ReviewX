@@ -1426,6 +1426,54 @@ class UiParityTest {
             loader.shutdown()
         }
     }
+    @Test fun exploreSearchOpensFocusedPageAndRestoresTrendPosition() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val trends = List(20) { Trend("测试趋势 $it", "技术", "20 条帖子") }
+        compose.setContent {
+            val state by model.state.collectAsState()
+            val shown = state.copy(accountId = "test", screens = state.screens.map { screen ->
+                if (screen.feed.kind == "Explore") screen.copy(trends = trends, loaded = true) else screen
+            })
+            ReviewTheme(JSONObject().put("theme_mode", 2).put("key_is_pure_black_dark", true)) {
+                Surface(color = LocalChrome.current.background) { ReaderApp(model, shown) }
+            }
+        }
+        compose.waitUntil(5_000) { !model.state.value.restoring }
+        compose.runOnIdle { model.selectRoot(1) }
+        compose.onNodeWithText("搜索 X").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        capture("explore-search-entry")
+
+        compose.onNode(hasScrollAction()).performScrollToIndex(7)
+        val trend = compose.onNodeWithText("测试趋势 7")
+        val top = trend.fetchSemanticsNode().boundsInRoot.top
+        val exploreKey = model.state.value.screen.key
+        compose.onNodeWithText("搜索 X").performClick()
+        val field = compose.onNode(hasSetTextAction())
+        field.assertIsFocused()
+        compose.onNodeWithText("搜索用户、话题或关键词").assertIsDisplayed()
+        compose.onNodeWithText("首页").assertDoesNotExist()
+        compose.onNodeWithText("当前趋势").assertDoesNotExist()
+        capture("search-input-page")
+
+        compose.onNodeWithContentDescription("返回").performClick()
+        Assert.assertEquals(exploreKey, model.state.value.screen.key)
+        Assert.assertEquals(top, trend.fetchSemanticsNode().boundsInRoot.top, 1f)
+
+        compose.onNodeWithText("搜索 X").performClick()
+        field.performTextInput("Compose")
+        val searchKey = model.state.value.screen.key
+        field.performImeAction()
+        compose.onNodeWithText("最新").assertIsDisplayed()
+        Assert.assertEquals("SearchTimeline", model.state.value.screen.feed.kind)
+        Assert.assertEquals("Compose", model.state.value.screen.feed.value)
+        Assert.assertEquals(searchKey, model.state.value.screen.key)
+        compose.onNodeWithContentDescription("返回").performClick()
+        Assert.assertEquals(exploreKey, model.state.value.screen.key)
+        Assert.assertEquals(top, trend.fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
     @Test fun searchFieldSubmitAndResultFiltersHonorHapticSetting() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)

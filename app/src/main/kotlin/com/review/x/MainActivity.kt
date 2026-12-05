@@ -13,9 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.*
@@ -23,7 +20,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,13 +27,9 @@ import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.layout.*
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -107,16 +99,8 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
     val historyHaptics=LocalHapticFeedback.current
     val root=state.screens.size==1;val lists=remember(state.accountId) { linkedMapOf<String,LazyListState>() };val list=lists.getOrPut(listKey(state.screen)) { LazyListState() };if(lists.size>32)lists.remove(lists.keys.first())
     val previousPositions=remember(state.accountId) {mutableMapOf<String,Pair<Int,Int>>()}
-    val saved=key(state.accountId){rememberSaveableStateHolder()};val searchUi=remember {SearchUi()}
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(state.rootTab) {
-        if (state.rootTab != 1) {
-            searchUi.focused = false
-            searchUi.users = emptyList()
-            focusManager.clearFocus()
-        }
-    }
-    LaunchedEffect(state.accountId){gallery=null;composer=null;searchUi.query="";searchUi.focused=false;searchUi.users=emptyList();drawer.close()}
+    val saved=key(state.accountId){rememberSaveableStateHolder()}
+    LaunchedEffect(state.accountId) { gallery = null; composer = null; drawer.close() }
     val activeScreenKeys by rememberUpdatedState(state.screens.map{it.key}.toSet())
     val density=LocalDensity.current
     val backProgress = remember { mutableStateMapOf<String, Float>() }
@@ -173,17 +157,17 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 header = {
                                     HeaderSurface(frosted) {
                                     if(root && state.rootTab==2) SettingsStatusBar()
-                                    else if(state.screen.feed.kind!="Login") AppTopBar(if(root && state.rootTab==0) "ReviewX" else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
-                                        height=if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else if(root && state.rootTab==0 && state.loggedIn)48 else 56,transparent=frosted,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
+                                    else if(state.screen.feed.kind !in setOf("Login", "SearchInput")) AppTopBar(if(root && state.rootTab==0) "ReviewX" else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
+                                        height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else if(root && state.rootTab==0 && state.loggedIn)48 else 56,transparent=frosted,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
                                         leading={ if(root && state.rootTab==0) IconButton(onClick=hapticClick { scope.launch { drawer.open() } }) { if(!state.user?.avatar.isNullOrEmpty()) Avatar(state.user,32) else Glyph("menu_rounded","打开侧边栏") } else if(!root) IconButton(onClick=hapticClick(model::back)) { Glyph("arrow_back", "返回") } },
-                                        titleContent=if(root && state.rootTab==1) ({ Box(Modifier.padding(end=16.dp)){SearchField(model,state,searchUi)} }) else if(profile!=null)({Column {Text(profile.name,maxLines=1,overflow=TextOverflow.Ellipsis);if("postsCount" in profile.knownCounts)Text("${profile.postsCount} 推文",style=MaterialTheme.typography.bodySmall)}})else null,
-                                        titleClick=if(root)({ scope.launch { list.animateScrollToItem(0) };Unit })else null,
-                                        titleDoubleClick=if(root)({ scope.launch { list.animateScrollToItem(0);model.load() };Unit })else null,
+                                        titleContent=if(root && state.rootTab==1) ({ Box(Modifier.padding(end = 16.dp)) { ExploreSearchEntry(model::openSearch) } }) else if(profile!=null)({Column {Text(profile.name,maxLines=1,overflow=TextOverflow.Ellipsis);if("postsCount" in profile.knownCounts)Text("${profile.postsCount} 推文",style=MaterialTheme.typography.bodySmall)}})else null,
+                                        titleClick=if(root && state.rootTab != 1)({ scope.launch { list.animateScrollToItem(0) };Unit })else null,
+                                        titleDoubleClick=if(root && state.rootTab != 1)({ scope.launch { list.animateScrollToItem(0);model.load() };Unit })else null,
                                         actions={ if(state.screen.feed.kind=="LocalHistory")IconButton(onClick=hapticClick {clearHistory=true},enabled=state.accountId?.let {model.settings.history(it).isNotEmpty()}==true){Glyph("delete_outline","清空本机历史")};if(profile!=null)IconButton(onClick={runCatching {NativeServices.open(context,"https://x.com/${profile.handle}")}.onFailure {model.message("无法打开浏览器")}}){Glyph("open_in_new","在 X 打开主页")};if(state.screen.feed.kind=="Article")IconButton(onClick={runCatching {NativeServices.open(context,(state.screen.posts.firstOrNull()?:state.screen.selectedPost)?.url?:"https://x.com/i/status/${state.screen.feed.value}")}.onFailure {model.message("无法打开浏览器")}}){Glyph("open_in_new","在 X 打开原文")};if(state.screen.feed.kind=="NotificationsTimeline") FlutterTextButton(onClick=model::markNotificationsRead,enabled=state.screen.topCursor!=null && !state.screen.markedRead && !state.screen.markingRead && !state.screen.readUncertain) {Text(if(state.screen.markedRead)"已读"else if(state.screen.markingRead)"提交中…"else "标记已读")};if(root && state.rootTab==0 && state.loggedIn) IconButton(onClick={ composer=ComposeRequest() }) { Glyph("edit_outlined","发布帖子",color=MaterialTheme.colorScheme.onSurfaceVariant) } })
                                     if(root && state.rootTab==0 && state.loggedIn) ReviewTabs(listOf("为你推荐","正在关注"),state.homeTab,model::selectHome)
                                     if(root && state.rootTab==1) ExploreTabs(state.screen.feed.option!="false",model::explore)
                                     if(state.screen.feed.option=="account_history")ReviewTabs(listOf("书签","喜欢"),if(state.screen.feed.kind=="Likes")1 else 0,{model.replaceFeed(Feed(if(it==0)"Bookmarks"else "Likes",state.accountId.orEmpty(),"历史","account_history"))},icons=listOf("bookmark_border","favorite_border"))
-                                    if(state.expired)ExpiredSessionBanner{model.open(Feed("Login",title="账号登录"))}
+                                    if(state.expired && state.screen.feed.kind != "SearchInput")ExpiredSessionBanner{model.open(Feed("Login",title="账号登录"))}
                                     }
                                 },
                                 body = { topInset ->
@@ -208,6 +192,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                                     "Settings" -> SettingsHome(model,page)
                                                     "Login" -> LoginScreen(model,page)
                                                     "Theme","Reading","Network","NotificationSettings","Storage","Cache","WebDAV","Account","About","Display","Licenses","Diagnostics" -> SettingsScreen(kind,model,page)
+                                                    "SearchInput" -> SearchInputPage(model, page, active)
                                                     "SearchTimeline" -> SearchResults(model,page,pageList)
                                                     "LocalHistory" -> HistoryScreen(model,page)
                                                     "Article" -> ArticleScreen(page,model)
@@ -232,9 +217,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                         } else screenBody(state)
                                     }
                                 },
-                                overlay = { height ->
-                                    if (root && state.rootTab == 1) SearchSuggestions(model, state, searchUi, height)
-                                },
+                                overlay = {},
                             )
                             if(root) Box(Modifier.align(Alignment.BottomCenter).then(if(!floating) Modifier.background(LocalChrome.current.navigation) else Modifier).windowInsetsPadding(navigationInsets).padding(bottom=if(!state.settings.optBoolean("floating_nav",true))0.dp else if(navigationInsets.getBottom(LocalDensity.current)>0)6.dp else 14.dp)) {
                                 BottomNavigation(state.rootTab,{ index -> if(index==state.rootTab) scope.launch {if(list.firstVisibleItemIndex>0||list.firstVisibleItemScrollOffset>with(density){50.dp.toPx()}){previousPositions[state.screen.key]=list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset;list.animateScrollToItem(0)}else{val previous=previousPositions.remove(state.screen.key);if(previous!=null)list.animateScrollToItem(previous.first,previous.second)else list.animateScrollToItem(0)}} else model.selectRoot(index) },{ index -> if(index!=state.rootTab)model.selectRoot(index);scope.launch { list.animateScrollToItem(0);model.load() } })
@@ -284,10 +267,11 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
                 }),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(title, fontWeight = flutterWeight(if (selected) 700 else 400))
-                HorizontalDivider(
-                    Modifier.align(Alignment.BottomCenter), thickness = if (selected) 3.dp else 1.dp,
-                    color = if (selected) colors.primary else colors.outlineVariant,
+                Text(title, color = if (selected) colors.primary else colors.onSurfaceVariant,
+                    fontWeight = flutterWeight(if (selected) 700 else 400))
+                if (selected) HorizontalDivider(
+                    Modifier.align(Alignment.BottomCenter).width(36.dp).clip(RoundedCornerShape(2.dp)),
+                    thickness = 3.dp, color = colors.primary,
                 )
             }
         }
@@ -371,55 +355,6 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
     Glyph("forum_outlined",size=72,color=MaterialTheme.colorScheme.primary);Spacer(Modifier.height(24.dp));Text("ReviewX",Modifier.flutterLineHeight(MaterialTheme.typography.headlineMedium.lineHeight),style=MaterialTheme.typography.headlineMedium);Spacer(Modifier.height(12.dp));Text("登录 X，阅读你的关注时间线");Spacer(Modifier.height(24.dp))
     Button(onClick={model.open(Feed("Login",title="账号登录"))}) { Glyph("login",size=18);Spacer(Modifier.width(8.dp));Text("登录 X") }
 } }
-@Composable fun SearchField(model:ReaderViewModel,state:ReaderState,suggestions:SearchUi?=null) {
-    val focus = LocalFocusManager.current
-    val feedback by rememberUpdatedState(LocalHapticFeedback.current)
-    var fieldLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var submitLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var text by rememberSaveable(state.screen.feed.value) {
-        mutableStateOf(if (state.screen.feed.kind == "SearchTimeline") state.screen.feed.value else "")
-    }
-    val submit = hapticClick {
-        focus.clearFocus()
-        model.search(suggestions?.query ?: text)
-    }
-    TextField(
-        value = suggestions?.query ?: text,
-        onValueChange = { text = it; suggestions?.query = it },
-        modifier = Modifier.fillMaxWidth()
-            .onFocusChanged { suggestions?.focused = it.isFocused }
-            .onGloballyPositioned { fieldLayout = it }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    // Observe before the text field handles the tap so cursor and selection behavior stay intact.
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val field = fieldLayout
-                    val button = submitLayout
-                    if (field?.isAttached != true || button?.isAttached != true) return@awaitEachGesture
-                    if (field.localBoundingBoxOf(button).contains(down.position)) return@awaitEachGesture
-                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                        waitForUpOrCancellation(PointerEventPass.Initial)
-                    }
-                    if (up != null && (up.position - down.position).getDistance() < viewConfiguration.touchSlop) {
-                        feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    }
-                }
-            },
-        placeholder = { Text("搜索 X") },
-        leadingIcon = { Glyph(if (suggestions != null) "search_rounded" else "search") },
-        trailingIcon = {
-            IconButton(onClick = submit, modifier = Modifier.onGloballyPositioned { submitLayout = it }) {
-                Glyph(if (suggestions != null) "arrow_forward_rounded" else "arrow_forward", "搜索")
-            }
-        },
-        textStyle = MaterialTheme.typography.bodyLarge,
-        singleLine = true,
-        shape = RoundedCornerShape(32.dp),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { submit() }),
-        colors = TextFieldDefaults.colors(unfocusedIndicatorColor = Color.Transparent, focusedIndicatorColor = Color.Transparent),
-    )
-}
 @Composable fun LoginScreen(model:ReaderViewModel,state:ReaderState) {
     val context=LocalContext.current;var importing by rememberSaveable { mutableStateOf(false) };var cookie by remember { mutableStateOf("") };var visible by remember { mutableStateOf(false) }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if(it.resultCode==Activity.RESULT_OK)model.restore() }

@@ -157,7 +157,6 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
             screen.profile?.let { user -> item(key="profile") { ProfileHeader(user,state,model) };item(key="tabs") { ProfileTabs(screen,model) } }
             if(screen.feed.kind=="Likes" && screen.profile!=null && screen.profile.id!=state.accountId) {item {Text("X 不公开其他用户的喜欢列表，仅可查看自己的喜欢",Modifier.fillMaxWidth().padding(24.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)};return@LazyColumn}
             if(screen.feed.kind=="Explore") {
-                item {Text(if(screen.feed.option=="false")"当前趋势"else "为你推荐的趋势",Modifier.padding(start=16.dp,top=16.dp,end=16.dp,bottom=4.dp),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)}
                 items(screen.trends,key={"trend:${it.name}"},contentType={"trend"}) { trend -> Column(Modifier.fillMaxWidth().hapticClickable {model.search(trend.name)}.padding(horizontal=16.dp,vertical=14.dp)) {
                     Text(trend.description.ifBlank{"趋势"},fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant);Spacer(Modifier.height(4.dp))
                     Text(trend.name,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
