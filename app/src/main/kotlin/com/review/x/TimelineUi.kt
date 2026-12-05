@@ -194,7 +194,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                     val visited = mutableSetOf(post.id)
                     while(ancestor!=null && ancestor.id!=screen.selectedPost?.id && depth<2 && visited.add(ancestor.id)){depth++;ancestor=known[ancestor.replyToId]}
                 }
-                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),replyParent=parent,showParentPreview=parent?.id!=screen.selectedPost?.id,connectedAbove=!detail&&index>0&&continues(screen.posts[index-1],post),connectedBelow=!detail&&index<screen.posts.lastIndex&&continues(post,screen.posts[index+1]),homeLayout=homeLayout)}
+                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),replyParent=parent,showParentPreview=parent?.id!=screen.selectedPost?.id,connectedAbove=!detail&&index>0&&continues(screen.posts[index-1],post),connectedBelow=!detail&&index<screen.posts.lastIndex&&continues(post,screen.posts[index+1]),homeLayout=homeLayout,homeFeed=screen.feed.kind=="HomeTimeline"||screen.feed.kind=="HomeLatestTimeline")}
             }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
@@ -266,7 +266,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
 }
 
 fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedBy==null && reply.replyToId==parent.id && (parent.conversationId.isBlank() || reply.conversationId.isBlank() || parent.conversationId==reply.conversationId)
-@Composable fun PostCard(post:Post,quoted:Boolean=false,detail:Boolean=false,replyParent:Post?=null,showParentPreview:Boolean=true,connectedAbove:Boolean=false,connectedBelow:Boolean=false,homeLayout:Boolean=false,previewMedia:Painter?=null) {
+@Composable fun PostCard(post:Post,quoted:Boolean=false,detail:Boolean=false,replyParent:Post?=null,showParentPreview:Boolean=true,connectedAbove:Boolean=false,connectedBelow:Boolean=false,homeLayout:Boolean=false,homeFeed:Boolean=false,previewMedia:Painter?=null) {
     val actions=LocalActions.current;val model=actions.model;val context=LocalContext.current;val settings=LocalReading.current;val scheme=MaterialTheme.colorScheme
     val accountState by model.state.collectAsStateWithLifecycle()
     if(model.isDeleted(post.id)){
@@ -400,7 +400,7 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
             modifier = Modifier.padding(start = if (homeLayout) sidePadding + avatarSize.dp + avatarGap else 0.dp,
                 end = if (homeLayout) sidePadding else 0.dp),
             thickness = if (homeLayout) .5.dp else 1.dp,
-            color = if (homeLayout) scheme.onSurface.copy(alpha = .14f) else scheme.outlineVariant,
+            color = if (homeFeed || homeLayout) scheme.onSurface.copy(alpha = .08f) else scheme.outlineVariant,
         )
     }
     if (menu) FlutterBottomSheet(onDismissRequest = { menu = false }) {
