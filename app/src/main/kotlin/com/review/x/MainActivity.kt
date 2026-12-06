@@ -140,7 +140,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                     val list = lists.getOrPut(listKey(state.screen)) { LazyListState() }
                     val homeReading = root && state.rootTab == 0 && state.loggedIn
                     val detailReading = state.screen.feed.kind in setOf("Article", "TweetDetail")
-                    val bars = rememberReadingBars(state.screen.key to state.homeTab, homeReading || detailReading)
+                    val bars = rememberReadingBars(state.screen.key to state.homeTab, state.settings.optBoolean("feed_immersion", false) && (homeReading || detailReading))
                     val frosted = detailReading || (root && state.rootTab != 2) ||
                         state.screen.feed.kind in setOf("Reading", "Storage", "Cache", "WebDAV", "Diagnostics", "NotificationsTimeline", "LocalHistory") ||
                         state.screen.feed.option == "account_history"

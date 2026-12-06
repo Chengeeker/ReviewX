@@ -110,6 +110,7 @@ private val settingsCardColor: Color
         }
         AppearanceSection("屏幕显示"){SettingRow("屏幕帧率设置",icon="speed_rounded",onClick={model.open(Feed("Display",title="屏幕刷新率"))})}
         if(Build.VERSION.SDK_INT>=34)AppearanceSection("手势与动效"){SettingSwitch("可预测性返回",settings.optBoolean("predictive_back"),{model.setSetting("predictive_back",it)},"应用内页面随系统返回手势预览上一页","swipe_rounded")}
+        AppearanceSection("手势与动效"){SettingSwitch("时间线沉浸模式",settings.optBoolean("feed_immersion",false),{model.setSetting("feed_immersion",it)},"向下浏览时收起顶栏和底栏，反向滑动时恢复","swipe_rounded")}
         AppearanceSection("触感与震动"){SettingSwitch("触感与震动反馈",settings.optBoolean("haptics",true),{model.setSetting("haptics",it)},icon="vibration_rounded")}
     }
 }
