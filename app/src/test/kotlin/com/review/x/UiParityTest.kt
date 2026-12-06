@@ -1280,6 +1280,37 @@ class UiParityTest {
         compose.runOnIdle { Assert.assertEquals(listOf("haptic", "close", "close"), events) }
     }
 
+    @Test fun commentThreadUsesAlignedColumnsAndMutedConnectors() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val author = User("1", "原帖作者", "author", "", "")
+        val commentAuthor = User("2", "楼中楼作者", "commenter", "", "")
+        val selected = Post("123", author, "原帖内容", "", emptyList(), null, null, "", 0, 0, 0, "", false)
+        var previous = selected
+        val replies = List(3) { index -> selected.copy(id = (200 + index).toString(), author = commentAuthor,
+            text = "评论 $index", replyTo = previous.author.handle, replyToId = previous.id, conversationId = "123").also { previous = it } }
+        val state = ReaderState(authenticating = false, accountId = "1", user = author,
+            settings = JSONObject().put("theme_mode", 2).put("key_is_pure_black_dark", true),
+            screens = listOf(ReaderScreen(), ReaderScreen(Feed("TweetDetail", "123", "帖子详情"), posts = replies,
+                selectedPost = selected, loaded = true)))
+        compose.setContent {
+            ReviewTheme(state.settings) {
+                Surface {
+                    CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, {})) {
+                        TimelineScreen(model, state, rememberLazyListState(), bottom = 0)
+                    }
+                }
+            }
+        }
+        val comment = compose.onNodeWithText("评论 0")
+        comment.performScrollTo()
+        val authorBounds = compose.onAllNodesWithText("楼中楼作者", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val bodyBounds = comment.fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals("Reply body follows the author column", authorBounds.left, bodyBounds.left, 1f)
+        compose.onNodeWithText("回复给 @author", substring = true).assertExists()
+        capture("comment-thread-layout")
+    }
+
     @Test fun replySortKeepsContentAndScrollAnchorDuringReplacement() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
@@ -1288,10 +1319,7 @@ class UiParityTest {
         val flow = field.get(model) as kotlinx.coroutines.flow.MutableStateFlow<ReaderState>
         val author = User("1", "作者", "author", "", "")
         val selected = Post("123", author, "原帖正文\n".repeat(65), "", emptyList(), null, null, "", 0, 0, 0, "", false)
-        val commentAuthor = User("2", "评论作者", "commenter", "", "")
-        var previous = selected
-        val replies = List(12) { index -> selected.copy(id = (200 + index).toString(), author = commentAuthor,
-            text = "评论 $index", replyTo = previous.author.handle, replyToId = previous.id, conversationId = "123").also { previous = it } }
+        val replies = List(12) { index -> selected.copy(id = (200 + index).toString(), text = "评论 $index") }
         val screen = ReaderScreen(Feed("TweetDetail", "123", "帖子详情"), posts = replies,
             selectedPost = selected, loaded = true)
         compose.setContent {
@@ -1305,12 +1333,6 @@ class UiParityTest {
             flow.value = ReaderState(authenticating = false, accountId = "1", user = author,
                 screens = listOf(ReaderScreen(), screen))
         }
-        compose.onNodeWithText("评论 0").performScrollTo()
-        val commentAuthorBounds = compose.onAllNodesWithText("评论作者", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
-        val commentBodyBounds = compose.onNodeWithText("评论 0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        Assert.assertEquals("Reply body follows the author column", commentAuthorBounds.left, commentBodyBounds.left, 1f)
-        compose.onNodeWithText("回复给 @author", substring = true).assertExists()
-        capture("comment-thread-layout")
         val sort = compose.onNodeWithText("相关")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
         val y = sort.fetchSemanticsNode().boundsInRoot.top
