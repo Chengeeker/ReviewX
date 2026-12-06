@@ -191,7 +191,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 val parent=known[post.replyToId]
                 val previous=screen.posts.getOrNull(index-1)?:if(detail)screen.selectedPost else null
                 val next=screen.posts.getOrNull(index+1)
-                PostCard(model.effective(post),detail=detail,replyParent=parent,showParentPreview=!detail&&parent?.id!=screen.selectedPost?.id,connectedAbove=previous?.let {continues(it,post)}==true,connectedBelow=next?.let {continues(post,it)}==true,homeLayout=homeLayout||detail,subtleDivider=homeFeed||detail)}
+                PostCard(model.effective(post),detail=detail,replyParent=parent,showParentPreview=!detail&&parent?.id!=screen.selectedPost?.id,connectedAbove=previous?.let {continues(it,post)}==true,connectedBelow=next?.let {continues(post,it)}==true,homeLayout=homeLayout||detail,subtleDivider=homeFeed||detail)
             }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
