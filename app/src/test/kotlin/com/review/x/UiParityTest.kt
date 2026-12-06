@@ -422,8 +422,8 @@ class UiParityTest {
         val settings = JSONObject().put("theme_mode", 2).put("key_is_pure_black_dark", true)
             .put("floating_nav", true).put("use_liquid_glass_effect", true)
         val post = Post("104", User("1", "首屏作者", "reviewx", "", ""), "首屏图层验证", "",
-            emptyList(), null, null, "", 0, 0, 0, "", false)
-        val posts = listOf(post) + List(7) { post.copy(id = (105 + it).toString(), text = "首屏测试帖子 $it") }
+            emptyList(), null, null, "", 0, 0, 0, "", false).copy(article = Article("preview", "内嵌文章卡片", "卡片描边预览", null, emptyList()))
+        val posts = listOf(post) + List(7) { post.copy(id = (105 + it).toString(), text = "首屏测试帖子 $it", article = null) }
         val home = ReaderState(accountId = "1", authenticating = false, settings = settings,
             screens = listOf(ReaderScreen(posts = posts, loaded = true)))
         var current by mutableStateOf(home)
@@ -1288,7 +1288,10 @@ class UiParityTest {
         val flow = field.get(model) as kotlinx.coroutines.flow.MutableStateFlow<ReaderState>
         val author = User("1", "作者", "author", "", "")
         val selected = Post("123", author, "原帖正文\n".repeat(65), "", emptyList(), null, null, "", 0, 0, 0, "", false)
-        val replies = List(12) { index -> selected.copy(id = (200 + index).toString(), text = "评论 $index") }
+        val commentAuthor = User("2", "评论作者", "commenter", "", "")
+        var previous = selected
+        val replies = List(12) { index -> selected.copy(id = (200 + index).toString(), author = commentAuthor,
+            text = "评论 $index", replyTo = previous.author.handle, replyToId = previous.id, conversationId = "123").also { previous = it } }
         val screen = ReaderScreen(Feed("TweetDetail", "123", "帖子详情"), posts = replies,
             selectedPost = selected, loaded = true)
         compose.setContent {
@@ -1302,6 +1305,12 @@ class UiParityTest {
             flow.value = ReaderState(authenticating = false, accountId = "1", user = author,
                 screens = listOf(ReaderScreen(), screen))
         }
+        compose.onNodeWithText("评论 0").performScrollTo()
+        val commentAuthorBounds = compose.onAllNodesWithText("评论作者", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val commentBodyBounds = compose.onNodeWithText("评论 0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals("Reply body follows the author column", commentAuthorBounds.left, commentBodyBounds.left, 1f)
+        compose.onNodeWithText("回复给 @author", substring = true).assertExists()
+        capture("comment-thread-layout")
         val sort = compose.onNodeWithText("相关")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
         val y = sort.fetchSemanticsNode().boundsInRoot.top

@@ -51,6 +51,7 @@ jobs:
             app/build/parity/explore-search-entry.png
             app/build/parity/search-input-page.png
             app/build/parity/logged-in-home-black-liquid.png
+            app/build/parity/comment-thread-layout.png
             app/build/test-results/testReleaseUnitTest/TEST-*.xml
           if-no-files-found: error
           retention-days: 7

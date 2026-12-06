@@ -116,8 +116,8 @@ internal fun Modifier.flutterLineHeight(height:TextUnit)=layout {measurable,cons
         if(trailingContent!=null){Spacer(Modifier.width(16.dp));CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant){trailingContent()}}
     }
 }
-@Composable fun FlutterCard(modifier:Modifier=Modifier,onClick:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit) {
-    val border=if(LocalDarkTheme.current&&LocalSettings.current.optBoolean("key_is_pure_black_dark"))Color.White.copy(alpha=.12f)else MaterialTheme.colorScheme.outlineVariant.copy(alpha=if(LocalDarkTheme.current).2f else .25f)
+@Composable fun FlutterCard(modifier:Modifier=Modifier,onClick:(()->Unit)?=null,subtleBorder:Boolean=false,content:@Composable ColumnScope.()->Unit) {
+    val border=if(subtleBorder)MaterialTheme.colorScheme.onSurface.copy(alpha=.08f)else if(LocalDarkTheme.current&&LocalSettings.current.optBoolean("key_is_pure_black_dark"))Color.White.copy(alpha=.12f)else MaterialTheme.colorScheme.outlineVariant.copy(alpha=if(LocalDarkTheme.current).2f else .25f)
     Card(modifier=modifier,shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=LocalChrome.current.card),elevation=CardDefaults.cardElevation(0.dp),border=androidx.compose.foundation.BorderStroke(.8.dp,border)){
         Column(Modifier.fillMaxWidth().then(if(onClick==null)Modifier else Modifier.hapticClickable(onClick=onClick)),content=content)
     }

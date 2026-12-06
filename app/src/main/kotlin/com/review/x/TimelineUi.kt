@@ -131,7 +131,8 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
     val screen=state.screen;val actions=LocalActions.current
     val userList=screen.feed.kind in listOf("Followers","Following") || screen.feed.kind=="SearchTimeline"&&screen.feed.option=="People"
     val detail = screen.feed.kind == "TweetDetail"
-    val homeLayout = (screen.feed.kind == "HomeTimeline" || screen.feed.kind == "HomeLatestTimeline") &&
+    val homeFeed = screen.feed.kind == "HomeTimeline" || screen.feed.kind == "HomeLatestTimeline"
+    val homeLayout = homeFeed &&
         LocalReading.current.optBoolean(HOME_POST_CONTENT_COLUMN, true)
     if(detail&&screen.selectedPost==null){DetailLoading(screen.error){model.load()};return}
     val known=remember(detail,screen.posts,screen.selectedPost){
@@ -176,7 +177,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 }}
             }
             if(detail) {
-                screen.selectedPost?.let {post->item(key="selected") {PostCard(model.effective(post),detail=true,replyParent=screen.replyParent)}}
+                screen.selectedPost?.let {post->item(key="selected") {PostCard(model.effective(post),detail=true,replyParent=screen.replyParent,homeLayout=true,subtleDivider=true,connectedBelow=screen.posts.firstOrNull()?.let {continues(post,it)}==true)}}
                 item(key="reply-sort") {var menu by remember {mutableStateOf(false)}
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text("回复",Modifier.weight(1f));Box {
@@ -188,13 +189,15 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
             }
             itemsIndexed(screen.posts,key={_,post->"post:"+post.id},contentType={_,_->"post"}) {index,post->
                 val parent=known[post.replyToId]
+                val previous=screen.posts.getOrNull(index-1)?:if(detail)screen.selectedPost else null
+                val next=screen.posts.getOrNull(index+1)
                 var depth=0
                 if (parent != null) {
                     var ancestor: Post? = parent
                     val visited = mutableSetOf(post.id)
                     while(ancestor!=null && ancestor.id!=screen.selectedPost?.id && depth<2 && visited.add(ancestor.id)){depth++;ancestor=known[ancestor.replyToId]}
                 }
-                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),replyParent=parent,showParentPreview=parent?.id!=screen.selectedPost?.id,connectedAbove=!detail&&index>0&&continues(screen.posts[index-1],post),connectedBelow=!detail&&index<screen.posts.lastIndex&&continues(post,screen.posts[index+1]),homeLayout=homeLayout,homeFeed=screen.feed.kind=="HomeTimeline"||screen.feed.kind=="HomeLatestTimeline")}
+                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),replyParent=parent,showParentPreview=!detail&&parent?.id!=screen.selectedPost?.id,connectedAbove=previous?.let {continues(it,post)}==true,connectedBelow=next?.let {continues(post,it)}==true,homeLayout=homeLayout||detail,subtleDivider=homeFeed||detail)}
             }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
@@ -266,11 +269,11 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
 }
 
 fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedBy==null && reply.replyToId==parent.id && (parent.conversationId.isBlank() || reply.conversationId.isBlank() || parent.conversationId==reply.conversationId)
-@Composable fun PostCard(post:Post,quoted:Boolean=false,detail:Boolean=false,replyParent:Post?=null,showParentPreview:Boolean=true,connectedAbove:Boolean=false,connectedBelow:Boolean=false,homeLayout:Boolean=false,homeFeed:Boolean=false,previewMedia:Painter?=null) {
+@Composable fun PostCard(post:Post,quoted:Boolean=false,detail:Boolean=false,replyParent:Post?=null,showParentPreview:Boolean=true,connectedAbove:Boolean=false,connectedBelow:Boolean=false,homeLayout:Boolean=false,subtleDivider:Boolean=false,previewMedia:Painter?=null) {
     val actions=LocalActions.current;val model=actions.model;val context=LocalContext.current;val settings=LocalReading.current;val scheme=MaterialTheme.colorScheme
     val accountState by model.state.collectAsStateWithLifecycle()
     if(model.isDeleted(post.id)){
-        if(quoted)Box(Modifier.border(1.dp,scheme.outlineVariant,RoundedCornerShape(16.dp)).padding(12.dp)){Text("该帖子已删除",style=MaterialTheme.typography.bodySmall)}
+        if(quoted)Box(Modifier.border(1.dp,scheme.onSurface.copy(alpha=.08f),RoundedCornerShape(16.dp)).padding(12.dp)){Text("该帖子已删除",style=MaterialTheme.typography.bodySmall)}
         return
     }
     var menu by remember(post.id) { mutableStateOf(false) }
@@ -290,27 +293,27 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
     Column(
         Modifier.fillMaxWidth().drawBehind {
             if (connected && !homeLayout) {
-                val color = scheme.primary.copy(alpha = .5f)
+                val color = scheme.onSurface.copy(alpha = .08f)
                 drawLine(color, Offset(8.dp.toPx(), if (connectedAbove) 0f else 30.dp.toPx()),
-                    Offset(8.dp.toPx(), if (connectedBelow) size.height else 30.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
-                drawLine(color, Offset(8.dp.toPx(), 30.dp.toPx()), Offset(28.dp.toPx(), 30.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+                    Offset(8.dp.toPx(), if (connectedBelow) size.height else 30.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+                drawLine(color, Offset(8.dp.toPx(), 30.dp.toPx()), Offset(28.dp.toPx(), 30.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
             }
         }.padding(start = if (connected && !homeLayout) 16.dp else 0.dp)
     ) {
         Column(
             Modifier.fillMaxWidth()
-                .then(if (quoted) Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp)) else Modifier)
+                .then(if (quoted) Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, scheme.onSurface.copy(alpha = .08f), RoundedCornerShape(16.dp)) else Modifier)
                 .background(cardColor)
                 .hapticClickable(enabled = interactive && !detail) { model.openPost(post) }
                 .drawBehind {
                     if (homeLayout && connected) {
                         val start = (sidePadding + avatarSize.dp / 2).toPx()
                         val x = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start
-                        val color = scheme.onSurface.copy(alpha = .16f)
-                        if (connectedAbove) drawLine(color, Offset(x, 0f), Offset(x, verticalPadding.toPx()), 2.dp.toPx())
-                        if (connectedBelow) drawLine(color, Offset(x, (verticalPadding + avatarSize.dp).toPx()), Offset(x, size.height), 2.dp.toPx())
+                        val color = scheme.onSurface.copy(alpha = .08f)
+                        if (connectedAbove) drawLine(color, Offset(x, 0f), Offset(x, verticalPadding.toPx()), 3.dp.toPx())
+                        if (connectedBelow) drawLine(color, Offset(x, (verticalPadding + avatarSize.dp).toPx()), Offset(x, size.height), 3.dp.toPx())
                     } else if (!homeLayout && !quoted && !connected && (post.replyToId.isNotBlank() || post.replyTo.isNotBlank())) {
-                        drawLine(scheme.primary.copy(alpha = .35f), Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), 2.dp.toPx())
+                        drawLine(scheme.onSurface.copy(alpha = .08f), Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), 3.dp.toPx())
                     }
                 }
                 .padding(horizontal = sidePadding, vertical = verticalPadding)
@@ -364,11 +367,16 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
             }
             Spacer(Modifier.height(if (homeLayout) 2.dp else 12.dp))
             Column(Modifier.fillMaxWidth().padding(start = if (homeLayout) avatarSize.dp + avatarGap else 0.dp)) {
-                if(post.replyTo.isNotBlank()||post.replyToId.isNotBlank())Column(Modifier.padding(bottom=8.dp)) {Row(verticalAlignment=Alignment.CenterVertically) {Glyph("subdirectory_arrow_right",size=16,color=scheme.primary);Spacer(Modifier.width(6.dp));Text((replyParent?.author?.handle?:post.replyTo).let {if(it.isBlank())"回复帖子"else "回复 @"+it},style=MaterialTheme.typography.labelMedium,color=scheme.primary)};if(replyParent!=null&&showParentPreview)Surface(Modifier.padding(top=6.dp).fillMaxWidth().hapticClickable {model.openPost(replyParent)},shape=RoundedCornerShape(8.dp),color=scheme.surfaceContainerHighest.copy(alpha=.5f)) {Column(Modifier.padding(10.dp)){Text(replyParent.author.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium);Text(replyParent.text.ifBlank {"查看原帖"},maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}}}
+                if(post.replyTo.isNotBlank()||post.replyToId.isNotBlank())Column(Modifier.padding(bottom=8.dp)) {
+                    val handle=(replyParent?.author?.handle?:post.replyTo).removePrefix("@")
+                    if(detail)Text(buildAnnotatedString {if(handle.isBlank())append("回复帖子")else {withStyle(SpanStyle(color=scheme.onSurfaceVariant)){append("回复给 ")};withStyle(SpanStyle(color=scheme.primary)){append("@$handle")}}},style=MaterialTheme.typography.bodyMedium)
+                    else Row(verticalAlignment=Alignment.CenterVertically) {Glyph("subdirectory_arrow_right",size=16,color=scheme.primary);Spacer(Modifier.width(6.dp));Text(if(handle.isBlank())"回复帖子"else "回复 @$handle",style=MaterialTheme.typography.labelMedium,color=scheme.primary)}
+                    if(replyParent!=null&&showParentPreview)Surface(Modifier.padding(top=6.dp).fillMaxWidth().hapticClickable {model.openPost(replyParent)},shape=RoundedCornerShape(8.dp),color=scheme.surfaceContainerHighest.copy(alpha=.5f)) {Column(Modifier.padding(10.dp)){Text(replyParent.author.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium);Text(replyParent.text.ifBlank {"查看原帖"},maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}}
+                }
                 if(post.text.isNotBlank())Box(Modifier.padding(top=if(homeLayout) 2.dp else 8.dp,bottom=8.dp)){TranslatableText(post,selectable=detail,maxLines=if(detail)Int.MAX_VALUE else 12,interactive=interactive)}
                 if(settings.optBoolean("showSource") && post.source.isNotBlank())Text(post.source,style=MaterialTheme.typography.labelSmall)
-                post.article?.let {article->FlutterCard(onClick={model.open(Feed("Article",post.id,"X 文章"),post=post)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) {Column {article.cover?.let {NetworkImage(it.url,it.description,Modifier.fillMaxWidth().height(180.dp))};Column(Modifier.padding(12.dp)){Text(article.title,style=MaterialTheme.typography.titleMedium);if(article.preview.isNotBlank())Text(article.preview,maxLines=3,overflow=TextOverflow.Ellipsis);Text("阅读 X 文章 →")}}} }
-                if(post.article==null)post.linkCard?.let {card->FlutterCard(onClick={actions.link(card.url)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) {Column {if(safeMediaUrl(card.image))NetworkImage(card.image,null,Modifier.fillMaxWidth().height(150.dp));Column(Modifier.padding(12.dp)){Text(card.title,style=MaterialTheme.typography.titleSmall);Text(card.description,maxLines=2,overflow=TextOverflow.Ellipsis);Text(runCatching {java.net.URI(card.url).host}.getOrDefault(""))}}} }
+                post.article?.let {article->FlutterCard(onClick={model.open(Feed("Article",post.id,"X 文章"),post=post)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),subtleBorder=true) {Column {article.cover?.let {NetworkImage(it.url,it.description,Modifier.fillMaxWidth().height(180.dp))};Column(Modifier.padding(12.dp)){Text(article.title,style=MaterialTheme.typography.titleMedium);if(article.preview.isNotBlank())Text(article.preview,maxLines=3,overflow=TextOverflow.Ellipsis);Text("阅读 X 文章 →")}}} }
+                if(post.article==null)post.linkCard?.let {card->FlutterCard(onClick={actions.link(card.url)},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),subtleBorder=true) {Column {if(safeMediaUrl(card.image))NetworkImage(card.image,null,Modifier.fillMaxWidth().height(150.dp));Column(Modifier.padding(12.dp)){Text(card.title,style=MaterialTheme.typography.titleSmall);Text(card.description,maxLines=2,overflow=TextOverflow.Ellipsis);Text(runCatching {java.net.URI(card.url).host}.getOrDefault(""))}}} }
                 post.poll?.let {poll->
                     val total=poll.votes.sum();val end=runCatching {Instant.parse(poll.endsAt)}.getOrNull();val ended=end?.isBefore(Instant.now())==true
                     Column(Modifier.padding(vertical=12.dp)) {
@@ -400,7 +408,7 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
             modifier = Modifier.padding(start = if (homeLayout) sidePadding + avatarSize.dp + avatarGap else 0.dp,
                 end = if (homeLayout) sidePadding else 0.dp),
             thickness = if (homeLayout) .5.dp else 1.dp,
-            color = if (homeFeed || homeLayout) scheme.onSurface.copy(alpha = .08f) else scheme.outlineVariant,
+            color = if (subtleDivider || homeLayout) scheme.onSurface.copy(alpha = .08f) else scheme.outlineVariant,
         )
     }
     if (menu) FlutterBottomSheet(onDismissRequest = { menu = false }) {
