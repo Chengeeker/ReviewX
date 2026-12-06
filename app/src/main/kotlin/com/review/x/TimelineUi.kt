@@ -177,7 +177,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 }}
             }
             if(detail) {
-                screen.selectedPost?.let {post->item(key="selected") {PostCard(model.effective(post),detail=true,replyParent=screen.replyParent,homeLayout=true,subtleDivider=true,connectedBelow=screen.posts.firstOrNull()?.let {continues(post,it)}==true)}}
+                screen.selectedPost?.let {post->item(key="selected") {PostCard(model.effective(post),detail=true,replyParent=screen.replyParent,connectedBelow=screen.posts.firstOrNull()?.let {continues(post,it)}==true)}}
                 item(key="reply-sort") {var menu by remember {mutableStateOf(false)}
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text("回复",Modifier.weight(1f));Box {

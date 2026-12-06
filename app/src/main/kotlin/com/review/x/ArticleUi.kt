@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.*
 
 @Composable fun ArticleScreen(state:ReaderState,model:ReaderViewModel) {
     val screen=state.screen;val post=screen.posts.firstOrNull() ?: screen.selectedPost;val article=post?.article;val actions=LocalActions.current;val context=LocalContext.current;val reading=LocalReading.current
-    LazyColumn(contentPadding=PaddingValues(20.dp)) {
+    LazyColumn(contentPadding=PaddingValues(start = 20.dp, top = LocalHeaderInset.current + 20.dp, end = 20.dp, bottom = 20.dp)) {
         if (screen.busy || screen.error != null) item { RequestStatus(screen.busy, screen.error, model::load) }
         if (article == null || post == null) {
             if (screen.loaded && screen.error == null) item { Text("文章暂不可用") }
