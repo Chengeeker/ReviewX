@@ -177,9 +177,9 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 }}
             }
             if(detail) {
-                screen.selectedPost?.let {post->item(key="selected") {PostCard(model.effective(post),detail=true,replyParent=screen.replyParent)}}
+                screen.selectedPost?.let {post->item(key="selected") {PostCard(model.effective(post),detail=true,replyParent=screen.replyParent,subtleDivider=true)}}
                 item(key="reply-sort") {var menu by remember {mutableStateOf(false)}
-                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().background(if(LocalReading.current.optBoolean("cardBackground",true)) MaterialTheme.colorScheme.surface else LocalChrome.current.background).padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text("回复",Modifier.weight(1f));Box {
                             Row(Modifier.hapticClickable{menu=true}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(when(screen.feed.option){"Recency"->"最近";"Likes"->"喜欢";else->"相关"});Spacer(Modifier.width(4.dp));Glyph("expand_more",size=20)}
                             DropdownMenu(menu,{menu=false}) {listOf("Relevance" to "相关","Recency" to "最近","Likes" to "喜欢").forEach { (key,title)->DropdownMenuItem(text={Text(title)},leadingIcon={if(key==screen.feed.option||key=="Relevance"&&screen.feed.option.isBlank())Glyph("check")else Spacer(Modifier.size(24.dp))},onClick={menu=false;if(screen.feed.option!=key)model.replaceFeed(screen.feed.copy(option=key))})}}
@@ -191,13 +191,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 val parent=known[post.replyToId]
                 val previous=screen.posts.getOrNull(index-1)?:if(detail)screen.selectedPost else null
                 val next=screen.posts.getOrNull(index+1)
-                var depth=0
-                if (parent != null) {
-                    var ancestor: Post? = parent
-                    val visited = mutableSetOf(post.id)
-                    while(ancestor!=null && ancestor.id!=screen.selectedPost?.id && depth<2 && visited.add(ancestor.id)){depth++;ancestor=known[ancestor.replyToId]}
-                }
-                Box(Modifier.padding(start=(depth*12).dp)) {PostCard(model.effective(post),detail=detail,replyParent=parent,showParentPreview=!detail&&parent?.id!=screen.selectedPost?.id,connectedAbove=previous?.let {continues(it,post)}==true,connectedBelow=next?.let {continues(post,it)}==true,homeLayout=homeLayout||detail,subtleDivider=homeFeed||detail)}
+                PostCard(model.effective(post),detail=detail,replyParent=parent,showParentPreview=!detail&&parent?.id!=screen.selectedPost?.id,connectedAbove=previous?.let {continues(it,post)}==true,connectedBelow=next?.let {continues(post,it)}==true,homeLayout=homeLayout||detail,subtleDivider=homeFeed||detail)}
             }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
