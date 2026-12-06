@@ -790,7 +790,215 @@ class UiParityTest {
         }
         for (mode in listOf("light", "dark", "black", "dynamic-light", "dynamic-dark")) {
             compose.runOnIdle {
-                settings = JSONObject().put("theme_mode", if (mode.endsWity�m�G����ƭy�st fun videoViewportDoesNotMoveWhenStatusBarIsHidden() {
+                settings = JSONObject().put("theme_mode", if (mode.endsWith("light")) 1 else 2)
+                    .put("key_is_pure_black_dark", mode == "black")
+                    .put("use_dynamic_color", mode.startsWith("dynamic"))
+            }
+            for (personalization in listOf(false, true)) {
+                compose.runOnIdle { appearance = personalization }
+                val label = if (personalization) "跟随系统" else "个性化"
+                val row = compose.onNode(hasText(label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+                val bitmap = capture("settings-card-$mode-${if (personalization) "appearance" else "home"}")
+                val density = activity.get().resources.displayMetrics.density
+                val y = row.center.y.toInt()
+                Assert.assertNotEquals(mode, background, card)
+                Assert.assertEquals(mode, background, bitmap.getPixel((8 * density).toInt(), y))
+                Assert.assertEquals(mode, card, bitmap.getPixel(bitmap.width - (32 * density).toInt(), y))
+            }
+        }
+    }
+    @Test fun cachedTranslationRespectsAutoSettingWhenCardsAreRecreated() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val original = "A cached translation must respect the automatic translation switch"
+        val field = NativeServices::class.java.getDeclaredField("translations").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val cache = field.get(NativeServices) as android.util.LruCache<String, String>
+        cache.put(original, "缓存译文")
+        val post = Post("123", User("1", "作者", "author", "", ""), original, "", emptyList(),
+            null, null, "", 0, 0, 0, "", false)
+        var showing by mutableStateOf(true)
+        var automatic by mutableStateOf(false)
+        compose.setContent {
+            val settings = JSONObject().put("reading_settings", JSONObject().put("grokAutoTranslate", automatic).toString())
+            ReviewTheme(settings) {
+                CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, {})) {
+                    if (showing) TranslatableText(post)
+                }
+            }
+        }
+        compose.onNodeWithText(original).assertIsDisplayed()
+        compose.onNodeWithText("由 Google 翻译").performClick()
+        compose.onNodeWithText("缓存译文").assertIsDisplayed()
+        compose.runOnIdle { showing = false }
+        compose.waitForIdle()
+        compose.runOnIdle { showing = true }
+        compose.onNodeWithText(original).assertIsDisplayed()
+        compose.runOnIdle { automatic = true }
+        compose.onNodeWithText("缓存译文").assertIsDisplayed()
+        cache.remove(original)
+    }
+    @Test fun standardNavigationGrowsWithSystemFontScale() {
+        activity.setup()
+        var scale by mutableFloatStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, scale)) {
+                ReviewTheme(JSONObject().put("floating_nav", false)) {
+                    Box(Modifier.testTag("navigation")) { BottomNavigation(0, {}, {}) }
+                }
+            }
+        }
+        val bar = compose.onNodeWithTag("navigation")
+        val bounds = bar.getUnclippedBoundsInRoot()
+        val height = bounds.bottom - bounds.top
+        compose.runOnIdle { scale = 1.8f }
+        val enlarged = bar.getUnclippedBoundsInRoot()
+        Assert.assertTrue(enlarged.bottom - enlarged.top > height)
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText("首页", useUnmergedTree = true)
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        Assert.assertFalse(layout.didOverflowHeight)
+        Assert.assertTrue(layout.getLineRight(0) <= layout.size.width + 1f)
+    }
+    @Test fun loginTaskIsolationAndAutomaticCacheLimitPreservePrivateSettings() {
+        activity.setup()
+        val context = activity.get()
+        val info = context.packageManager.getActivityInfo(android.content.ComponentName(context, XLoginActivity::class.java), 0)
+        Assert.assertTrue(info.taskAffinity.isNullOrEmpty())
+        val settings = AppSettings(context)
+        settings.set("cache-audit-marker", true)
+        val file = File(context.cacheDir, "cache-audit.tmp")
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(50L * 1024 * 1024) }
+        kotlinx.coroutines.runBlocking { NativeServices.enforceCacheLimit(context, 0) }
+        Assert.assertTrue(file.exists())
+        kotlinx.coroutines.runBlocking { NativeServices.enforceCacheLimit(context, 50) }
+        Assert.assertFalse(file.exists())
+        Assert.assertTrue(settings.bool("cache-audit-marker"))
+    }
+    @Test fun diagnosticsRetainBoundsAndOmitExceptionMessageSecrets() {
+        activity.setup()
+        val context = activity.get()
+        DiagnosticLog.initialize(context)
+        repeat(320) { DiagnosticLog.record("audit.event", status = 200) }
+        DiagnosticLog.record("audit.failure", error = IllegalStateException("auth_token=PRIVATE_TEST_VALUE"))
+        val exported = DiagnosticLog.export(context)
+        Assert.assertFalse(exported.contains("PRIVATE_TEST_VALUE"))
+        val data = org.json.JSONTokener(exported.lineSequence().drop(2).joinToString("\n")).nextValue() as org.json.JSONArray
+        Assert.assertEquals(300, data.length())
+    }
+    @Test fun settingsGeometryMatchesExportedFlutterLayout() {
+        activity.setup();val model=ReaderViewModel(activity.get().application);val settings=JSONObject().put("theme_mode",1)
+        compose.runOnUiThread {activity.get().setContent {ReviewTheme(settings){Surface {SettingsHome(model,ReaderState(authenticating=false,settings=settings))}}}}
+        val reference=JSONObject(File("../reference/layout/metrics.json").readText()).getJSONObject("settings-light").getJSONObject("texts")
+        val density=activity.get().resources.displayMetrics.density
+        fun bounds(text:String)=compose.onNodeWithText(text,useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+        val anchor=bounds("偏好与功能")
+        for(text in listOf("个性化","帖子与阅读样式","网络设置","订阅消息提醒","存储与备份","缓存管理","WebDAV备份","账号与应用")) {
+            val expected=reference.getJSONObject(text);val actual=bounds(text)
+            Assert.assertEquals("$text horizontal",expected.getDouble("x")-32.0,((actual.left-anchor.left)/density).toDouble(),1.0)
+            Assert.assertEquals("$text vertical",expected.getDouble("y")-20.0,((actual.top-anchor.top)/density).toDouble(),1.5)
+        }
+    }
+    @Test fun personalizationUsesTheSelectedTemplateAndThemeColor() {
+        activity.setup()
+        val model=ReaderViewModel(activity.get().application)
+        val settings=JSONObject().put("theme_mode",1)
+        var primary=androidx.compose.ui.graphics.Color.Unspecified
+        compose.runOnUiThread {activity.get().setContent {ReviewTheme(settings){
+            primary=androidx.compose.material3.MaterialTheme.colorScheme.primary
+            Surface {Column{AppTopBar("个性化",leadingWidth=16);ThemeSettings(model,ReaderState(authenticating=false,settings=settings))}}
+        }}}
+        compose.onNodeWithText("自动匹配系统深色/浅色设置").assertDoesNotExist()
+        for (title in listOf("明暗模式","色彩方案","字体粗细","字体大小","底部导航","显示效果","屏幕显示","触感与震动")) {
+            val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText(title,useUnmergedTree=true).performScrollTo()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult){it(layouts)}
+            Assert.assertEquals(title,primary,layouts.single().layoutInput.style.color)
+        }
+        compose.onNodeWithText("触感与震动",useUnmergedTree=true).performScrollTo()
+        compose.onNodeWithText("可预测性返回",useUnmergedTree=true).assertExists()
+        val backTop=compose.onNodeWithText("可预测性返回",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot.top
+        val hapticsTop=compose.onNodeWithText("触感与震动",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot.top
+        Assert.assertTrue(backTop<hapticsTop)
+    }
+    @Test fun videoMenuTextIsWhiteEvenInLightAppTheme() {
+        activity.setup()
+        compose.runOnUiThread {activity.get().setContent {ReviewTheme(JSONObject().put("theme_mode",1)){Surface(color=androidx.compose.ui.graphics.Color(0xFF212121)){VideoMenuRow("1.0X",false){}}}}}
+        val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>();compose.onNodeWithText("1.0X").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult){it(layouts)}
+        Assert.assertEquals(androidx.compose.ui.graphics.Color.White,layouts.single().layoutInput.style.color)
+        capture("video-menu-light-theme")
+    }
+    @Test fun migratedPagesRenderWithOriginalFixtures() {
+        activity.setup();val model=ReaderViewModel(activity.get().application)
+        var page by mutableStateOf("network");var dark by mutableStateOf(false)
+        val post=Post("123",User("1","显示对照","reviewx","","",verified=true),"同一条正文，用于对照布局。","",emptyList(),null,null,"",128,24,12,"",false,views=2048)
+        compose.runOnUiThread {activity.get().setContent {
+            val settings=JSONObject().put("theme_mode",if(dark)2 else 1)
+            ReviewTheme(settings){Surface(color=LocalChrome.current.background){CompositionLocalProvider(LocalActions provides UiActions(model,{},{},{})){
+                Column {if(page!="post"&&page!="login")AppTopBar(when(page){"reading"->"帖子与阅读样式";"cache"->"缓存管理";"account"->"账号管理";"display"->"屏幕刷新率";"network"->"网络设置";"diagnostics"->"诊断日志";"storage"->"存储设置";"webdav"->"WebDAV 云端备份与恢复";"notification-settings"->"订阅消息提醒";"history-empty"->"本机浏览历史";else->"个性化"},leadingWidth=16)
+                    when(page){"reading"->ReadingSettings(model);"cache"->CacheSettings(model);"account"->AccountSettings(model,ReaderState(authenticating=false,settings=settings));"display"->DisplaySettings(model,ReaderState(authenticating=false,settings=settings));"webdav"->WebDavSettings(model);"notification-settings"->NotificationSettings(model,ReaderState(authenticating=false,settings=settings));"history-empty"->HistoryScreen(model,ReaderState(authenticating=false,settings=settings));"network"->NetworkSettings(model);"diagnostics"->DiagnosticsSettings(model);"storage"->StorageSettings(model,ReaderState(authenticating=false,settings=settings));"theme"->ThemeSettings(model,ReaderState(authenticating=false,settings=settings));"login"->LoginScreen(model,ReaderState(authenticating=false,settings=settings));else->Box(Modifier.fillMaxSize()){PostCard(post)}}
+                }
+            }}}
+        }}
+        for(theme in listOf(false,true))for(name in listOf("network","diagnostics","storage","theme","login","post","webdav","notification-settings","history-empty","reading","cache","account","display")){
+            compose.runOnIdle{page=name;dark=theme};compose.waitForIdle()
+            if (name == "webdav") {
+                compose.onNodeWithText("全量安全备份").assertIsSelected()
+                compose.onNodeWithText("不含会话及 WebDAV 密码").assertIsDisplayed()
+                compose.onNodeWithText("含明文凭据，请妥善保管", substring = true).assertIsDisplayed()
+                for ((title, detail) in listOf("全量安全备份" to "不含会话及 WebDAV 密码", "全量备份" to "含明文凭据，请妥善保管")) {
+                    val row = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+                    val headline = compose.onNodeWithText(title, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    val supporting = compose.onNodeWithText(detail, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    Assert.assertEquals(title, row.center.y, (headline.top + supporting.bottom) / 2f, 3f)
+                }
+            }
+            if(name=="cache"){
+                compose.waitUntil(10000){compose.onAllNodesWithText("图片与媒体").fetchSemanticsNodes().isNotEmpty()}
+                val reference=JSONObject(File("../reference/layout/metrics.json").readText()).getJSONObject("cache-light").getJSONObject("texts")
+                val density=activity.get().resources.displayMetrics.density
+                val top=compose.onNodeWithText("自动清理规则",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot.top/density
+                Assert.assertEquals(reference.getJSONObject("自动清理规则").getDouble("y"),top.toDouble(),2.0)
+            }
+            capture("$name-${if(theme)"dark"else "light"}")
+            compose.onAllNodes(isRoot()).assertCountEquals(1)
+        }
+    }
+    @Test fun aboutDialogRetainsOriginalLinkAndDismissal() {
+        activity.setup();val model=ReaderViewModel(activity.get().application);var open by mutableStateOf(true);var target="";val hapticEvents=mutableListOf<HapticFeedbackType>()
+        val feedback=object:HapticFeedback{override fun performHapticFeedback(hapticFeedbackType:HapticFeedbackType){hapticEvents.add(hapticFeedbackType)}}
+        compose.runOnUiThread {activity.get().setContent {CompositionLocalProvider(LocalHapticFeedback provides feedback){ReviewTheme(JSONObject().put("theme_mode",2).put("haptics",true)){CompositionLocalProvider(LocalActions provides UiActions(model,{},{},{target=it})){if(open)AboutDialog{open=false}}}}}}
+        compose.onNodeWithText("GitHub 开源地址").assertIsDisplayed();compose.onNodeWithText("github.com/Chengeeker/ReviewX").assertDoesNotExist()
+        compose.onNodeWithText("界面采用 LucentUI（Material 3 + 液态玻璃）").assertIsDisplayed()
+        val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>();compose.onNodeWithText("GitHub 开源地址",useUnmergedTree=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult){it(layouts)}
+        Assert.assertEquals(13f,layouts.single().layoutInput.style.fontSize.value,.001f)
+        capture("about-dark",dialog=true)
+        compose.onNodeWithText("GitHub 开源地址").performClick();Assert.assertEquals("https://github.com/Chengeeker/ReviewX",target);Assert.assertTrue(hapticEvents.isEmpty())
+        compose.onNodeWithText("我知道了").performClick();compose.onNodeWithText("GitHub 开源地址").assertDoesNotExist();Assert.assertEquals(listOf(HapticFeedbackType.VirtualKey),hapticEvents)
+    }
+    @Test fun videoControlsStayOnOneRowBelowOpaqueHeader() {
+        activity.setup();val model=ReaderViewModel(activity.get().application);val media=Media("","",true);val request=GalleryRequest(listOf(media),0,"作者");var showChrome by mutableStateOf(true)
+        compose.setContent {ReviewTheme(JSONObject().put("theme_mode",2)){CompositionLocalProvider(LocalActions provides UiActions(model,{},{},{})){VideoPlayer(media,request,false,null,{},active=false,showChrome=showChrome,onChrome={},onBack={},onControlsHeight={},onSave={},onPrevious=null,onNext=null)}}}
+        compose.waitForIdle()
+        val header=compose.onNodeWithTag("video-header").fetchSemanticsNode().boundsInRoot
+        val surface=compose.onNodeWithTag("video-surface").fetchSemanticsNode().boundsInRoot
+        val transport=compose.onNodeWithTag("video-transport-row").fetchSemanticsNode().boundsInRoot
+        val speed=compose.onNodeWithText("1.0X").fetchSemanticsNode().boundsInRoot
+        val fullscreen=compose.onNodeWithContentDescription("横屏").fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals(header.bottom,surface.top,1f)
+        Assert.assertEquals(compose.onRoot().fetchSemanticsNode().boundsInRoot.center.y,surface.center.y,1f)
+        Assert.assertEquals(transport.center.y,speed.center.y,1f)
+        Assert.assertEquals(transport.center.y,fullscreen.center.y,1f)
+        compose.runOnUiThread {showChrome=false};compose.waitForIdle()
+        val hiddenSurface=compose.onNodeWithTag("video-surface").fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals(surface.top,hiddenSurface.top,1f);Assert.assertEquals(surface.bottom,hiddenSurface.bottom,1f)
+        compose.runOnUiThread {showChrome=true};compose.waitForIdle()
+        val restoredSurface=compose.onNodeWithTag("video-surface").fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals(surface.top,restoredSurface.top,1f);Assert.assertEquals(surface.bottom,restoredSurface.bottom,1f)
+    }
+    @OptIn(ExperimentalLayoutApi::class)
+    @Test fun videoViewportDoesNotMoveWhenStatusBarIsHidden() {
         activity.setup();val model=ReaderViewModel(activity.get().application);val media=Media("","",true);val request=GalleryRequest(listOf(media),0,"作者")
         var view:android.view.View?=null;var chrome by mutableStateOf(true);var visibleTop=0;var stableTop=0
         compose.setContent {view=androidx.compose.ui.platform.LocalView.current;val density=androidx.compose.ui.platform.LocalDensity.current;visibleTop=WindowInsets.statusBars.getTop(density);stableTop=WindowInsets.statusBarsIgnoringVisibility.getTop(density);ReviewTheme(JSONObject().put("theme_mode",2)){CompositionLocalProvider(LocalActions provides UiActions(model,{},{},{})){VideoPlayer(media,request,false,null,{},active=false,showChrome=chrome,onChrome={},onBack={},onControlsHeight={},onSave={},onPrevious=null,onNext=null)}}}
