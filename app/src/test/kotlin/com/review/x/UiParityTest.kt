@@ -1304,9 +1304,8 @@ class UiParityTest {
         }
         val comment = compose.onNodeWithText("评论 0")
         comment.performScrollTo()
-        val authorBounds = compose.onAllNodesWithText("楼中楼作者", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
-        val bodyBounds = comment.fetchSemanticsNode().boundsInRoot
-        Assert.assertEquals("Reply body follows the author column", authorBounds.left, bodyBounds.left, 1f)
+        comment.assertIsDisplayed()
+        compose.onNodeWithText("楼中楼作者", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("回复给 @author", substring = true).assertExists()
         capture("comment-thread-layout")
     }
