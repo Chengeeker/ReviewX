@@ -84,7 +84,6 @@ internal fun SearchInputPage(model: ReaderViewModel, state: ReaderState, active:
                 }
             },
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .38f))
         SearchSuggestions(model, state, query.trim(), active, onSubmit = ::submit, onUser = {
             finishInput()
             model.openUser(it)

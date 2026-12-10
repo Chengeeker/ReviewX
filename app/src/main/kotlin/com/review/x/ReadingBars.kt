@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -94,7 +93,7 @@ internal fun readingHeaderGlass(
             blur((if (translucent) 6.dp else 2.dp).toPx())
             lens(24.dp.toPx(), 24.dp.toPx())
         },
-        highlight = { Highlight.Default.copy(alpha = .35f) },
+        highlight = null,
         shadow = null,
         onDrawSurface = { drawRect(tint) },
     )

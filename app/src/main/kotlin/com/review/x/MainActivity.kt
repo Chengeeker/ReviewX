@@ -283,7 +283,6 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
 @Composable fun ReviewTabs(titles:List<String>,selected:Int,onSelect:(Int)->Unit,icons:List<String> = emptyList()) {
     val scheme=MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
-        HorizontalDivider(Modifier.align(Alignment.BottomCenter),color=scheme.onSurface.copy(alpha=.08f))
         Row(Modifier.fillMaxWidth().height(if(icons.isEmpty())48.dp else 72.dp)) {titles.forEachIndexed {index,title->
             Box(Modifier.weight(1f).fillMaxHeight().selectable(selected==index,onClick=hapticClick {onSelect(index)}),contentAlignment=Alignment.Center) {
                 Column(Modifier.width(IntrinsicSize.Max).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally) {

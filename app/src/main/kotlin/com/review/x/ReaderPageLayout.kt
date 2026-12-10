@@ -4,8 +4,6 @@ import android.os.Build
 import android.view.Window
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -112,10 +110,9 @@ internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, cont
         // Foreground chrome must paint above the sampled background even when a GPU effect fails.
         Column(Modifier.fillMaxWidth()
             .then(if (Build.VERSION.SDK_INT < 31) Modifier.background(base.copy(alpha = .45f)) else Modifier)
-            .background(Brush.verticalGradient(listOf(base.copy(alpha = .95f), Color.Transparent)))) {
-            content()
-            HorizontalDivider(thickness = .5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .24f))
-        }
+            .background(Brush.verticalGradient(listOf(base.copy(alpha = .95f), Color.Transparent))),
+            content = content,
+        )
     }
 }
 

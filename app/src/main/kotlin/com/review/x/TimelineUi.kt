@@ -164,7 +164,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                     if(trend.meta.isNotBlank()){Spacer(Modifier.height(4.dp));Text(trend.meta,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 } }
                 if(!screen.busy&&screen.trends.isEmpty()&&screen.auxiliaryError==null)item {Box(Modifier.fillMaxWidth().padding(24.dp),contentAlignment=Alignment.Center){Text("当前没有可显示的趋势")}}
-                if(screen.feed.option!="false") {item {FlutterDivider();Text("推荐关注",Modifier.padding(16.dp),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)};if(!screen.busy&&screen.users.isEmpty()&&screen.auxiliaryError==null)item {Text("X 暂未返回推荐用户",Modifier.padding(16.dp))}}
+                if(screen.feed.option!="false") {item {Text("推荐关注",Modifier.padding(16.dp),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)};if(!screen.busy&&screen.users.isEmpty()&&screen.auxiliaryError==null)item {Text("X 暂未返回推荐用户",Modifier.padding(16.dp))}}
             }
             items(screen.users,key={"user:${it.id}"},contentType={"user"}) {UserRow(it,state,model)}
             items(screen.notifications,key={"notification:"+it.id},contentType={"notification"}) { n ->

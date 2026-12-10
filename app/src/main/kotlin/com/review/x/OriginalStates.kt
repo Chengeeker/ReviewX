@@ -18,12 +18,10 @@ import kotlin.math.roundToInt
 
 @Composable internal fun RequestStatus(loading:Boolean,error:String?,onRetry:()->Unit) {
     if(!loading&&error==null)return
-    Surface(color=MaterialTheme.colorScheme.surfaceContainer){
-        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-            if(loading)FlutterProgress(Modifier.size(18.dp),strokeWidth=2.dp)else Glyph("info_outline",size=20)
-            Spacer(Modifier.width(12.dp));Text(if(loading)"正在连接 X… 若等待较久，请检查 VPN 或代理"else error.orEmpty(),Modifier.weight(1f))
-            if(!loading)FlutterTextButton(onClick=onRetry){Text("重试")}
-        }
+    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+        if(loading)FlutterProgress(Modifier.size(18.dp),strokeWidth=2.dp)else Glyph("info_outline",size=20)
+        Spacer(Modifier.width(12.dp));Text(if(loading)"正在连接 X… 若等待较久，请检查 VPN 或代理"else error.orEmpty(),Modifier.weight(1f))
+        if(!loading)FlutterTextButton(onClick=onRetry){Text("重试")}
     }
 }
 

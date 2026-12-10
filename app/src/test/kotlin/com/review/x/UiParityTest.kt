@@ -1499,6 +1499,31 @@ class UiParityTest {
             loader.shutdown()
         }
     }
+    @Test fun exploreErrorUsesContinuousDarkBackground() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val screen = ReaderScreen(Feed("Explore"), auxiliaryError = "网络连接失败")
+        compose.setContent {
+            ReviewTheme(JSONObject().put("theme_mode", 2)) {
+                Surface(color = LocalChrome.current.background) {
+                    CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, {})) {
+                        Column(Modifier.fillMaxSize()) {
+                            HeaderSurface(frosted = true) { Box(Modifier.fillMaxWidth().height(48.dp)) }
+                            TimelineScreen(model, ReaderState(screens = listOf(screen)), rememberLazyListState(), bottom = 0)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("重试").assertIsDisplayed()
+        val top = compose.onNodeWithText("网络连接失败").fetchSemanticsNode().boundsInRoot.center.y.toInt()
+        val bottom = compose.onNodeWithText("推荐关注").fetchSemanticsNode().boundsInRoot.center.y.toInt()
+        val bitmap = capture("explore-error-dark")
+        for (y in 0..bottom) {
+            Assert.assertEquals("Dark background at row $y (error center $top)", 0xFF111215.toInt(), bitmap.getPixel(8, y))
+        }
+    }
+
     @Test fun exploreSearchOpensFocusedPageAndRestoresTrendPosition() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
