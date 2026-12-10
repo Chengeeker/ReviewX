@@ -149,9 +149,11 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
         }
     }
     val refreshing = screen.busy && screen.pullRefreshing
+    val refreshEnabled = active && (!screen.busy || refreshing)
+    val onRefresh = { model.load(fromPull = true) }
     key(screen.key) {
-    TimelinePullRefresh(refreshing, enabled = active && (!screen.busy || refreshing), onRefresh = { model.load(fromPull = true) }) { stretch ->
-        LazyColumn(state=list,contentPadding=PaddingValues(top=LocalHeaderInset.current,bottom=bottom.dp),modifier=Modifier.fillMaxSize().then(stretch)) {
+    val content: @Composable (Modifier) -> Unit = { motion ->
+        LazyColumn(state=list,contentPadding=PaddingValues(top=LocalHeaderInset.current,bottom=bottom.dp),modifier=Modifier.fillMaxSize().then(motion)) {
             if (!refreshing && (screen.busy || screen.error != null || screen.auxiliaryError != null))
                 item(key="request-status"){RequestStatus(screen.busy,screen.error?:screen.auxiliaryError){model.load()}}
             if(screen.feed.kind=="NotificationsTimeline")item{if(screen.readUncertain)FlutterListItem(headlineContent={},supportingContent={Text("已读结果待核对，请在 X 查看")})else Spacer(Modifier.height(4.dp))}
@@ -195,6 +197,11 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
             }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
+    }
+    if (homeFeed) {
+        HomeTimelineRefresh(refreshing, screen.error != null, active, refreshEnabled, onRefresh, content)
+    } else {
+        TimelinePullRefresh(refreshing, refreshEnabled, onRefresh, content)
     }
     }
 }

@@ -252,6 +252,53 @@ class UiParityTest {
         Assert.assertEquals(top, post.fetchSemanticsNode().boundsInRoot.top, 1f)
         indicator.assertIsNotDisplayed()
     }
+    @Test fun homeRefreshFollowsDragAndShowsResultBelowHeader() {
+        activity.setup()
+        var refreshing by mutableStateOf(false)
+        var requests = 0
+        val header = 96.dp
+        compose.setContent {
+            ReviewTheme(JSONObject()) {
+                CompositionLocalProvider(LocalHeaderInset provides header) {
+                    HomeTimelineRefresh(refreshing, failed = false, active = true, enabled = true,
+                        onRefresh = { requests++; refreshing = true }) { motion ->
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            Modifier.fillMaxSize().then(motion),
+                            contentPadding = PaddingValues(top = header),
+                        ) { item { Text("现有帖子", Modifier.padding(24.dp)) } }
+                    }
+                }
+            }
+        }
+        val post = compose.onNodeWithText("现有帖子")
+        val top = post.fetchSemanticsNode().boundsInRoot.top
+        val surface = compose.onRoot()
+        surface.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 80f))
+        }
+        Assert.assertTrue(post.fetchSemanticsNode().boundsInRoot.top > top)
+        surface.performTouchInput { up() }
+        compose.runOnIdle { Assert.assertEquals(0, requests) }
+        Assert.assertEquals(top, post.fetchSemanticsNode().boundsInRoot.top, 1f)
+
+        surface.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 400f))
+        }
+        compose.onNodeWithText("释放立即刷新").assertIsDisplayed()
+        surface.performTouchInput { up() }
+        compose.runOnIdle { Assert.assertEquals(1, requests) }
+        val progress = compose.onNodeWithText("正在刷新...")
+        progress.assertIsDisplayed()
+        Assert.assertTrue(progress.getUnclippedBoundsInRoot().top >= header)
+        compose.runOnIdle { refreshing = false }
+        compose.onNodeWithText("刷新成功").assertIsDisplayed()
+        compose.onNodeWithText("最后更新于", substring = true).assertExists()
+        compose.mainClock.advanceTimeBy(1500)
+        Assert.assertEquals(top, post.fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
     @Test @Config(sdk=[35]) fun rootSettingsScrollsUnderFixedLiquidNavigation() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
