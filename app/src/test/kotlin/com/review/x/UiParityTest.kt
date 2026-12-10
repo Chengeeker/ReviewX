@@ -1280,6 +1280,49 @@ class UiParityTest {
         compose.runOnIdle { Assert.assertEquals(listOf("haptic", "close", "close"), events) }
     }
 
+    @Test fun postAndReplyBackgroundsMatchThePageInDarkThemes() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val author = User("1", "作者", "author", "", "")
+        val post = Post("123", author, "原帖正文", "", emptyList(), null, null, "", 0, 0, 0, "", false)
+        val reply = post.copy(id = "124", text = "评论正文", replyTo = author.handle, replyToId = post.id)
+        var screen by mutableStateOf(ReaderScreen())
+        var settings by mutableStateOf(JSONObject())
+        compose.setContent {
+            ReviewTheme(settings) {
+                Surface(Modifier.fillMaxSize(), color = LocalChrome.current.background) {
+                    CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, {})) {
+                        Column {
+                            AppTopBar("帖子")
+                            TimelineScreen(model, ReaderState(screens = listOf(screen)), rememberLazyListState(), bottom = 0)
+                        }
+                    }
+                }
+            }
+        }
+
+        val normalDark = 0xFF111215.toInt()
+        for ((mode, expected) in listOf("dark" to normalDark, "dynamic-dark" to normalDark, "black" to android.graphics.Color.BLACK)) {
+            for (route in listOf("HomeTimeline", "HomeLatestTimeline", "TweetDetail")) {
+                val detail = route == "TweetDetail"
+                compose.runOnIdle {
+                    settings = JSONObject().put("theme_mode", 2)
+                        .put("use_dynamic_color", mode == "dynamic-dark")
+                        .put("key_is_pure_black_dark", mode == "black")
+                        .put("reading_settings", JSONObject().put(HOME_POST_CONTENT_COLUMN, route != "HomeLatestTimeline").toString())
+                    screen = ReaderScreen(Feed(route), posts = listOf(if (detail) reply else post),
+                        selectedPost = post.takeIf { detail }, loaded = true)
+                }
+                val bitmap = capture("reader-background-$mode-$route")
+                val labels = if (detail) listOf("帖子", "原帖正文", "回复", "评论正文") else listOf("帖子", "原帖正文")
+                for (label in labels) {
+                    val y = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.center.y.toInt()
+                    Assert.assertEquals("$mode $route $label", expected, bitmap.getPixel(8, y))
+                }
+            }
+        }
+    }
+
     @Test fun commentThreadUsesAlignedColumnsAndMutedConnectors() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
@@ -1295,7 +1338,7 @@ class UiParityTest {
                 selectedPost = selected, loaded = true)))
         compose.setContent {
             ReviewTheme(state.settings) {
-                Surface {
+                Surface(color = LocalChrome.current.background) {
                     CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, {})) {
                         TimelineScreen(model, state, rememberLazyListState(), bottom = 0)
                     }
