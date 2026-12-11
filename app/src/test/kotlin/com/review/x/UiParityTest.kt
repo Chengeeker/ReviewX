@@ -431,13 +431,17 @@ class UiParityTest {
     @Test fun fullWidthHeaderRefractsAcrossEachRowWithoutDiagonalSeams() {
         activity.setup()
         val size = 96
-        // Encode the computed sampling coordinates without the host's legacy bitmap sampling.
-        val shader = android.graphics.RuntimeShader(HEADER_REFRACTION_SHADER
-            .replace("uniform shader content;", "")
-            .replace("content.eval(sampleAt)", "half4(sampleAt.y / 128.0, sampleAt.x / 128.0, 0.0, 1.0)"))
-        shader.setFloatUniform("height", 84f)
-        shader.setFloatUniform("inset", 6f)
-        shader.setFloatUniform("edge", 24f)
+        val input = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        for (y in 0 until size) for (x in 0 until size) {
+            input.setPixel(x, y, android.graphics.Color.rgb(y * 2, x * 2, 0))
+        }
+        val shader = android.graphics.RuntimeShader(HEADER_REFRACTION_SHADER.replace("content.eval(", "sample(content, "))
+        // Robolectric's native shader shadow only forwards the array uniform overload.
+        shader.setFloatUniform("height", floatArrayOf(84f))
+        shader.setFloatUniform("inset", floatArrayOf(6f))
+        shader.setFloatUniform("edge", floatArrayOf(24f))
+        shader.setInputShader("content", android.graphics.BitmapShader(input,
+            android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP))
         val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(output)
         canvas.javaClass.getMethod("setHwFeaturesInSwModeEnabled", Boolean::class.javaPrimitiveType).invoke(canvas, true)
@@ -448,15 +452,14 @@ class UiParityTest {
             for (x in listOf(1, 12, 84, 94)) {
                 val pixel = output.getPixel(x, y)
                 Assert.assertEquals("Refraction must be uniform along row $y", centerRed, android.graphics.Color.red(pixel))
-                Assert.assertEquals("Horizontal position must not shift",
-                    x * 2f, android.graphics.Color.green(pixel).toFloat(), 1f)
+                Assert.assertEquals("Horizontal position must not shift", x * 2, android.graphics.Color.green(pixel))
             }
         }
         val top = android.graphics.Color.red(output.getPixel(48, 8))
         val bottom = android.graphics.Color.red(output.getPixel(48, 87))
         Assert.assertTrue("Top edge must sample inward, got $top", top > 20)
         Assert.assertTrue("Bottom edge must sample inward, got $bottom", bottom < 170)
-        Assert.assertEquals(96f, android.graphics.Color.red(output.getPixel(48, 48)).toFloat(), 1f)
+        Assert.assertEquals(input.getPixel(48, 48), output.getPixel(48, 48))
     }
 
     @Test fun glassShaderActuallyRefractsAndKeepsTransparentCorners() {
