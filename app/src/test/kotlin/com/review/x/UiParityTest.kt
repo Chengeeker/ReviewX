@@ -428,6 +428,37 @@ class UiParityTest {
         }
         capture("theme-black-text")
     }
+    @Test fun fullWidthHeaderRefractsAcrossEachRowWithoutDiagonalSeams() {
+        activity.setup()
+        val size = 96
+        val input = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        for (y in 0 until size) for (x in 0 until size) {
+            input.setPixel(x, y, android.graphics.Color.rgb(y * 2, x * 2, 0))
+        }
+        val shader = android.graphics.RuntimeShader(HEADER_REFRACTION_SHADER.replace("content.eval(", "sample(content, "))
+        shader.setFloatUniform("height", 84f)
+        shader.setFloatUniform("inset", 6f)
+        shader.setFloatUniform("edge", 24f)
+        shader.setInputShader("content", android.graphics.BitmapShader(input,
+            android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP))
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        canvas.javaClass.getMethod("setHwFeaturesInSwModeEnabled", Boolean::class.javaPrimitiveType).invoke(canvas, true)
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), android.graphics.Paint().apply { this.shader = shader })
+
+        for (y in 6 until 90) {
+            val centerRed = android.graphics.Color.red(output.getPixel(48, y))
+            for (x in listOf(1, 12, 84, 94)) {
+                val pixel = output.getPixel(x, y)
+                Assert.assertEquals("Refraction must be uniform along row $y", centerRed, android.graphics.Color.red(pixel))
+                Assert.assertEquals("Horizontal position must not shift", x * 2, android.graphics.Color.green(pixel))
+            }
+        }
+        Assert.assertTrue(android.graphics.Color.red(output.getPixel(48, 8)) > 16)
+        Assert.assertTrue(android.graphics.Color.red(output.getPixel(48, 87)) < 174)
+        Assert.assertEquals(input.getPixel(48, 48), output.getPixel(48, 48))
+    }
+
     @Test fun glassShaderActuallyRefractsAndKeepsTransparentCorners() {
         activity.setup()
         val source=activity.get().assets.open("glass/premium.agsl").bufferedReader().use{it.readText()}.replace("uBackgroundTexture.eval(","sample(uBackgroundTexture, ")
