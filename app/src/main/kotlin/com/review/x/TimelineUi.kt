@@ -372,8 +372,24 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
             Column(Modifier.fillMaxWidth().padding(start = if (homeLayout) avatarSize.dp + avatarGap else 0.dp)) {
                 if(post.replyTo.isNotBlank()||post.replyToId.isNotBlank())Column(Modifier.padding(bottom=8.dp)) {
                     val handle=(replyParent?.author?.handle?:post.replyTo).removePrefix("@")
-                    if(detail)Text(buildAnnotatedString {if(handle.isBlank())append("回复帖子")else {withStyle(SpanStyle(color=scheme.onSurfaceVariant)){append("回复给 ")};withStyle(SpanStyle(color=scheme.primary)){append("@$handle")}}},style=MaterialTheme.typography.bodyMedium)
-                    else Row(verticalAlignment=Alignment.CenterVertically) {Glyph("subdirectory_arrow_right",size=16,color=scheme.primary);Spacer(Modifier.width(6.dp));Text(if(handle.isBlank())"回复帖子"else "回复 @$handle",style=MaterialTheme.typography.labelMedium,color=scheme.primary)}
+                    val openMention = hapticLinkClick(actions.link)
+                    val replyLabel = buildAnnotatedString {
+                        if (handle.isBlank()) append("回复帖子") else {
+                            withStyle(SpanStyle(color = if (detail) scheme.onSurfaceVariant else scheme.primary)) {
+                                append(if (detail) "回复给 " else "回复 ")
+                            }
+                            val mention = "@$handle"
+                            val target = textLinkUrl(mention)
+                            val style = SpanStyle(color = scheme.primary)
+                            if (interactive && DeepLinks.parse(target)?.kind == "profile") {
+                                withLink(LinkAnnotation.Clickable(target, TextLinkStyles(style)) { openMention(target) }) {
+                                    append(mention)
+                                }
+                            } else withStyle(style) { append(mention) }
+                        }
+                    }
+                    if(detail)Text(replyLabel,style=MaterialTheme.typography.bodyMedium)
+                    else Row(verticalAlignment=Alignment.CenterVertically) {Glyph("subdirectory_arrow_right",size=16,color=scheme.primary);Spacer(Modifier.width(6.dp));Text(replyLabel,style=MaterialTheme.typography.labelMedium,color=scheme.primary)}
                     if(replyParent!=null&&showParentPreview)Surface(Modifier.padding(top=6.dp).fillMaxWidth().hapticClickable {model.openPost(replyParent)},shape=RoundedCornerShape(8.dp),color=scheme.surfaceContainerHighest.copy(alpha=.5f)) {Column(Modifier.padding(10.dp)){Text(replyParent.author.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium);Text(replyParent.text.ifBlank {"查看原帖"},maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}}
                 }
                 if(post.text.isNotBlank())Box(Modifier.padding(top=if(homeLayout) 2.dp else 8.dp,bottom=8.dp)){TranslatableText(post,selectable=detail,maxLines=if(detail)Int.MAX_VALUE else 12,interactive=interactive)}
@@ -503,14 +519,15 @@ fun postTime(raw:String,settings:org.json.JSONObject):String {
     return date.format(DateTimeFormatter.ofPattern(pattern,Locale.CHINA))+(if(settings.optBoolean("utcTime"))" UTC" else "")
 }
 @Composable fun RichText(text:String,style:TextStyle=MaterialTheme.typography.bodyMedium,maxLines:Int=Int.MAX_VALUE,selectable:Boolean=false,interactive:Boolean=true) {
-    val actions=LocalActions.current;val color=if(LocalReading.current.optBoolean("coloredLinks",true))MaterialTheme.colorScheme.primary else style.color
+    val openLink = hapticLinkClick(LocalActions.current.link)
+    val color=if(LocalReading.current.optBoolean("coloredLinks",true))MaterialTheme.colorScheme.primary else style.color
     val annotated=buildAnnotatedString {
         append(text)
         textLinks(text).forEach {range->
             val end = range.offset + range.length
             if (interactive) {
                 val target = textLinkUrl(range.value)
-                addLink(LinkAnnotation.Clickable(target, TextLinkStyles(style = SpanStyle(color = color))) { actions.link(target) }, range.offset, end)
+                addLink(LinkAnnotation.Clickable(target, TextLinkStyles(style = SpanStyle(color = color))) { openLink(target) }, range.offset, end)
             } else {
                 addStyle(SpanStyle(color = color), range.offset, end)
             }

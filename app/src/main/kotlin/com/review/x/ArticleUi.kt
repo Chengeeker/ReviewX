@@ -18,14 +18,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 
 @Composable fun ArticleScreen(state:ReaderState,model:ReaderViewModel) {
-    val screen=state.screen;val post=screen.posts.firstOrNull() ?: screen.selectedPost;val article=post?.article;val actions=LocalActions.current;val context=LocalContext.current;val reading=LocalReading.current
+    val screen=state.screen;val post=screen.posts.firstOrNull() ?: screen.selectedPost;val article=post?.article;val context=LocalContext.current;val reading=LocalReading.current
+    val openLink = hapticLinkClick(LocalActions.current.link)
     LazyColumn(contentPadding=PaddingValues(start = 20.dp, top = LocalHeaderInset.current + 20.dp, end = 20.dp, bottom = 20.dp)) {
         if (screen.busy || screen.error != null) item { RequestStatus(screen.busy, screen.error, model::load) }
         if (article == null || post == null) {
             if (screen.loaded && screen.error == null) item { Text("文章暂不可用") }
             return@LazyColumn
         }
-        item{Text(article.title,Modifier.flutterLineHeight(MaterialTheme.typography.headlineMedium.lineHeight),style=MaterialTheme.typography.headlineMedium);Spacer(Modifier.height(12.dp));Text("${post.author.name} · @${post.author.handle}");Spacer(Modifier.height(16.dp))}
+        item{Text(article.title,Modifier.flutterLineHeight(MaterialTheme.typography.headlineMedium.lineHeight),style=MaterialTheme.typography.headlineMedium);Spacer(Modifier.height(12.dp));Text("${post.author.name} · @${post.author.handle}", Modifier.hapticClickable { model.openUser(post.author) });Spacer(Modifier.height(16.dp))}
         article.cover?.let {cover->item{ArticleMedia(listOf(cover),post.author.handle)}}
         if(article.blocks.isEmpty())item{if(!screen.busy){Text("X 本次只返回文章摘要，完整内容请打开原文。");Spacer(Modifier.height(12.dp))};SelectionContainer{Text(article.preview)};FlutterTextButton(onClick={NativeServices.open(context,post.url)}){Text("在 X 阅读完整文章")}}
         var number=0
@@ -40,7 +41,7 @@ import androidx.compose.ui.unit.*
                     val annotated=buildAnnotatedString {
                         append(block.text)
                         block.styles.forEach {range->val start=range.offset.coerceIn(0,length);val end=(range.offset+range.length).coerceIn(start,length);val style=when(range.value){"BOLD"->SpanStyle(fontWeight=FontWeight.Bold);"ITALIC"->SpanStyle(fontStyle=FontStyle.Italic);"UNDERLINE"->SpanStyle(textDecoration=TextDecoration.Underline);"STRIKETHROUGH"->SpanStyle(textDecoration=TextDecoration.LineThrough);"CODE"->SpanStyle(fontFamily=FontFamily.Monospace,background=codeBackground);else->SpanStyle()};addStyle(style,start,end)}
-                        block.links.ifEmpty {textLinks(block.text)}.forEach {range->val start=range.offset.coerceIn(0,length);val end=(range.offset+range.length).coerceIn(start,length);if(end>start)addLink(LinkAnnotation.Clickable(range.value,TextLinkStyles(linkStyle)){actions.link(textLinkUrl(range.value))},start,end)}
+                        block.links.ifEmpty {textLinks(block.text)}.forEach {range->val start=range.offset.coerceIn(0,length);val end=(range.offset+range.length).coerceIn(start,length);if(end>start)addLink(LinkAnnotation.Clickable(range.value,TextLinkStyles(linkStyle)){openLink(textLinkUrl(range.value))},start,end)}
                     }
                     Row(Modifier.padding(vertical=8.dp)) {if(block.type=="unordered-list-item")Text("•  ");if(block.type=="ordered-list-item")Text("$label.  ");if(block.type=="blockquote"){Box(Modifier.width(3.dp).height(24.dp).background(MaterialTheme.colorScheme.primary));Spacer(Modifier.width(12.dp))};SelectionContainer(Modifier.weight(1f)) {Text(annotated,fontSize=font.sp,lineHeight=(font*reading.optDouble("lineHeight",1.5)).toFloat().sp,fontWeight=if(heading>=0)FontWeight.Bold else null,fontStyle=if(block.type=="blockquote")FontStyle.Italic else null)}}
                 }

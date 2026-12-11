@@ -42,6 +42,54 @@ class UiParityTest {
     private val activity=Robolectric.buildActivity(ComponentActivity::class.java)
     @get:Rule val compose = AndroidComposeTestRule(TestRule { test, _ -> test }) { activity.get() }
     @After fun cleanup(){activity.pause().stop().destroy()}
+    @Test fun inlineLinksAndMentionsHonorHapticSetting() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val url = "https://example.org"
+        val mention = "@review_x"
+        var enabled by mutableStateOf(true)
+        val targets = mutableListOf<String>()
+        val events = mutableListOf<HapticFeedbackType>()
+        val feedback = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                events += hapticFeedbackType
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                ReviewTheme(JSONObject().put("haptics", enabled)) {
+                    CompositionLocalProvider(LocalActions provides UiActions(model, {}, {}, { targets += it })) {
+                        Column {
+                            RichText(url)
+                            Spacer(Modifier.height(24.dp))
+                            RichText(mention, selectable = true)
+                        }
+                    }
+                }
+            }
+        }
+        val link = compose.onNodeWithText(url)
+        val user = compose.onNodeWithText(mention)
+        link.performTouchInput { down(center); cancel() }
+        compose.runOnIdle {
+            Assert.assertTrue(events.isEmpty())
+            Assert.assertTrue(targets.isEmpty())
+        }
+        link.performTouchInput { click() }
+        user.performTouchInput { click() }
+        compose.runOnIdle {
+            Assert.assertEquals(listOf(url, "https://x.com/review_x"), targets)
+            Assert.assertEquals(List(2) { HapticFeedbackType.VirtualKey }, events)
+            enabled = false
+        }
+        user.performTouchInput { click() }
+        compose.runOnIdle {
+            Assert.assertEquals("https://x.com/review_x", targets.last())
+            Assert.assertEquals(3, targets.size)
+            Assert.assertEquals(2, events.size)
+        }
+    }
+
     @Test fun scrollAndCancelledPressStaySilentWhileConfirmedTapHonorsSetting() {
         activity.setup()
         var enabled by mutableStateOf(true)

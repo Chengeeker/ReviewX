@@ -25,6 +25,15 @@ internal fun hapticClick(onClick: () -> Unit, type: HapticFeedbackType): () -> U
 }
 
 @Composable
+internal fun hapticLinkClick(onClick: (String) -> Unit): (String) -> Unit {
+    val feedback = LocalHapticFeedback.current
+    return { target ->
+        feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        onClick(target)
+    }
+}
+
+@Composable
 internal fun Modifier.hapticClickable(
     enabled: Boolean = true,
     onClickLabel: String? = null,
