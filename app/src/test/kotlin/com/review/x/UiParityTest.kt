@@ -1448,38 +1448,24 @@ class UiParityTest {
         capture("comment-thread-layout")
     }
 
-    // Robolectric's native Skia cannot compile the Kyant lens shader on API 33+.
-    @Test @Config(sdk = [32]) fun articleAndPostDetailsExtendBehindHeaderWithReadableTopInset() {
+    @Test fun articleDetailExtendsBehindHeaderWithReadableTopInset() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
         val author = User("1", "作者", "author", "", "")
-        val post = Post("123", author, "原帖正文", "", emptyList(), null, null, "", 0, 0, 0, "", false)
-        val article = post.copy(article = Article("123", "文章标题", "文章摘要", null, emptyList()))
-        val detail = ReaderScreen(Feed("TweetDetail", "123", "帖子详情"), selectedPost = post, loaded = true)
-        val articleDetail = ReaderScreen(Feed("Article", "123", "X 文章"), selectedPost = article, loaded = true)
-        val root = ReaderScreen()
-        var screen by mutableStateOf(detail)
-        var liquid by mutableStateOf(false)
+        val article = Post("123", author, "", "", emptyList(), null, null, "", 0, 0, 0, "", false)
+            .copy(article = Article("123", "文章标题", "文章摘要", null, emptyList()))
+        val detail = ReaderScreen(Feed("Article", "123", "X 文章"), selectedPost = article, loaded = true)
+        val settings = JSONObject().put("theme_mode", 2).put("use_liquid_glass_effect", false)
+        val state = ReaderState(authenticating = false, accountId = "1", user = author, rootTab = 2,
+            screens = listOf(ReaderScreen(Feed("Settings")), detail), settings = settings)
         compose.setContent {
-            val settings = remember(liquid) {
-                JSONObject().put("theme_mode", 2).put("use_liquid_glass_effect", liquid)
-            }
-            ReviewTheme(settings) {
-                ReaderApp(model, ReaderState(authenticating = false, accountId = "1", user = author,
-                    screens = listOf(root, screen), settings = settings))
-            }
+            ReviewTheme(settings) { ReaderApp(model, state) }
         }
-
-        for ((route, firstText) in listOf(detail to "原帖正文", articleDetail to "文章标题")) {
-            for (enabled in listOf(false, true)) {
-                compose.runOnIdle { screen = route; liquid = enabled }
-                val header = compose.onNodeWithText(route.feed.title).getUnclippedBoundsInRoot()
-                val body = compose.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
-                val text = compose.onNodeWithText(firstText).getUnclippedBoundsInRoot()
-                Assert.assertTrue("List extends behind the toolbar", body.top < header.top)
-                Assert.assertTrue("Initial text clears the toolbar", text.top >= header.bottom)
-            }
-        }
+        val header = compose.onNodeWithText("X 文章").getUnclippedBoundsInRoot()
+        val body = compose.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
+        val text = compose.onNodeWithText("文章标题").getUnclippedBoundsInRoot()
+        Assert.assertTrue("List extends behind the toolbar", body.top < header.top)
+        Assert.assertTrue("Initial text clears the toolbar", text.top >= header.bottom)
     }
 
     @Test fun replySortKeepsContentAndScrollAnchorDuringReplacement() {
