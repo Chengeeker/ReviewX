@@ -1457,13 +1457,16 @@ class UiParityTest {
         val article = post.copy(article = Article("123", "文章标题", "文章摘要", null, emptyList()))
         val detail = ReaderScreen(Feed("TweetDetail", "123", "帖子详情"), selectedPost = post, loaded = true)
         val articleDetail = ReaderScreen(Feed("Article", "123", "X 文章"), selectedPost = article, loaded = true)
+        val root = ReaderScreen()
         var screen by mutableStateOf(detail)
         var liquid by mutableStateOf(false)
         compose.setContent {
-            val settings = JSONObject().put("theme_mode", 2).put("use_liquid_glass_effect", liquid)
+            val settings = remember(liquid) {
+                JSONObject().put("theme_mode", 2).put("use_liquid_glass_effect", liquid)
+            }
             ReviewTheme(settings) {
                 ReaderApp(model, ReaderState(authenticating = false, accountId = "1", user = author,
-                    screens = listOf(ReaderScreen(), screen), settings = settings))
+                    screens = listOf(root, screen), settings = settings))
             }
         }
 
