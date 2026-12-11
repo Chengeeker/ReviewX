@@ -1448,6 +1448,36 @@ class UiParityTest {
         capture("comment-thread-layout")
     }
 
+    @Test fun articleAndPostDetailsExtendBehindHeaderWithReadableTopInset() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val author = User("1", "作者", "author", "", "")
+        val post = Post("123", author, "原帖正文", "", emptyList(), null, null, "", 0, 0, 0, "", false)
+        val article = post.copy(article = Article("123", "文章标题", "文章摘要", null, emptyList()))
+        val detail = ReaderScreen(Feed("TweetDetail", "123", "帖子详情"), selectedPost = post, loaded = true)
+        val articleDetail = ReaderScreen(Feed("Article", "123", "X 文章"), selectedPost = article, loaded = true)
+        var screen by mutableStateOf(detail)
+        var liquid by mutableStateOf(false)
+        compose.setContent {
+            val settings = JSONObject().put("theme_mode", 2).put("use_liquid_glass_effect", liquid)
+            ReviewTheme(settings) {
+                ReaderApp(model, ReaderState(authenticating = false, accountId = "1", user = author,
+                    screens = listOf(ReaderScreen(), screen), settings = settings))
+            }
+        }
+
+        for ((route, firstText) in listOf(detail to "原帖正文", articleDetail to "文章标题")) {
+            for (enabled in listOf(false, true)) {
+                compose.runOnIdle { screen = route; liquid = enabled }
+                val header = compose.onNodeWithText(route.feed.title).getUnclippedBoundsInRoot()
+                val body = compose.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
+                val text = compose.onNodeWithText(firstText).getUnclippedBoundsInRoot()
+                Assert.assertTrue("List extends behind the toolbar", body.top < header.top)
+                Assert.assertTrue("Initial text clears the toolbar", text.top >= header.bottom)
+            }
+        }
+    }
+
     @Test fun replySortKeepsContentAndScrollAnchorDuringReplacement() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)

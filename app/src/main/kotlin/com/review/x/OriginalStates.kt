@@ -100,7 +100,7 @@ private val drawerIconGap = 12.dp
 }
 
 @Composable internal fun DetailLoading(error:String?,onRetry:()->Unit) {
-    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxSize().padding(top = LocalHeaderInset.current),contentAlignment=Alignment.Center){
         if(error==null)FlutterProgress()else Column(horizontalAlignment=Alignment.CenterHorizontally){Text(error,textAlign=TextAlign.Center);Spacer(Modifier.height(12.dp));FilledTonalButton(onClick=onRetry){Text("重试")}}
     }
 }
