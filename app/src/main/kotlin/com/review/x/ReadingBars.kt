@@ -119,6 +119,7 @@ internal const val HEADER_REFRACTION_SHADER = """
         float bottom = height - top;
         float t = clamp(1.0 - min(top, bottom) / edge, 0.0, 1.0);
         float shift = (1.0 - sqrt(1.0 - t * t)) * edge;
-        return content.eval(coord + float2(0.0, top < bottom ? shift : -shift));
+        float2 sampleAt = coord + float2(0.0, top < bottom ? shift : -shift);
+        return content.eval(sampleAt);
     }
 """
