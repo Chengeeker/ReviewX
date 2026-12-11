@@ -1448,7 +1448,8 @@ class UiParityTest {
         capture("comment-thread-layout")
     }
 
-    @Test fun articleAndPostDetailsExtendBehindHeaderWithReadableTopInset() {
+    // Robolectric's native Skia cannot compile the Kyant lens shader on API 33+.
+    @Test @Config(sdk = [32]) fun articleAndPostDetailsExtendBehindHeaderWithReadableTopInset() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)
         val author = User("1", "作者", "author", "", "")
