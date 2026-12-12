@@ -1233,22 +1233,28 @@ class UiParityTest {
         activity.setup()
         val host = activity.get()
         val packages = org.robolectric.Shadows.shadowOf(host.packageManager)
-        val service = android.content.ComponentName("test.browser", "test.browser.TabService")
-        packages.addServiceIfNotPresent(service).exported = true
-        packages.addIntentFilterForService(service, android.content.IntentFilter(
-            androidx.browser.customtabs.CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION))
+        fun registerBrowser(name: String) {
+            val service = android.content.ComponentName(name, "$name.TabService")
+            packages.addServiceIfNotPresent(service).exported = true
+            packages.addIntentFilterForService(service, android.content.IntentFilter(
+                androidx.browser.customtabs.CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION))
+        }
         val model = ReaderViewModel(host.application)
         compose.setContent {
             ReviewTheme(JSONObject()) { ReaderApp(model, ReaderState(authenticating = false, accountId = "1")) }
         }
-        compose.onNodeWithContentDescription("打开侧边栏").performClick()
-        compose.onNodeWithText("Grok").performClick()
-        compose.runOnIdle {
-            val intent = org.robolectric.Shadows.shadowOf(host).nextStartedActivity
-            Assert.assertEquals("https://grok.com/", intent.dataString)
-            Assert.assertEquals(service.packageName, intent.`package`)
-            Assert.assertTrue(intent.hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
-            Assert.assertEquals(1, model.state.value.screens.size)
+        for (browser in listOf("test.browser", "com.android.chrome")) {
+            registerBrowser(browser)
+            compose.onNodeWithContentDescription("打开侧边栏").performClick()
+            compose.onNodeWithText("Grok").performClick()
+            compose.runOnIdle {
+                val intent = org.robolectric.Shadows.shadowOf(host).nextStartedActivity
+                Assert.assertEquals("https://x.com/i/grok", intent.dataString)
+                Assert.assertEquals(browser, intent.`package`)
+                Assert.assertTrue(intent.hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
+                Assert.assertFalse(intent.hasExtra(android.provider.Browser.EXTRA_HEADERS))
+                Assert.assertEquals(1, model.state.value.screens.size)
+            }
         }
     }
     @Test fun drawerFitsMenuContentAndKeepsFlutterSpacingAndRoutes() {

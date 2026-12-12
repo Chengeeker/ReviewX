@@ -18,17 +18,19 @@ import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-internal const val GROK_URL = "https://grok.com/"
+internal const val GROK_URL = "https://x.com/i/grok"
 
 object NativeServices {
     fun open(context:Context,url:String) {
         require(safeLink(url)) { "不支持的链接" }
         val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
         if (url == GROK_URL) {
-            // Keep verified app links from handing the chat to a separate Grok app.
+            // Prefer Chrome's existing X session and keep the X app from intercepting this tab.
             val service = Intent(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION)
             val browsers = context.packageManager.queryIntentServices(service, 0).map { it.serviceInfo.packageName }
-            val provider = CustomTabsClient.getPackageName(context, browsers) ?: throw ActivityNotFoundException()
+            val provider = browsers.firstOrNull { it == "com.android.chrome" }
+                ?: CustomTabsClient.getPackageName(context, browsers)
+                ?: throw ActivityNotFoundException()
             tab.intent.setPackage(provider)
             tab.launchUrl(context, Uri.parse(url))
             return
