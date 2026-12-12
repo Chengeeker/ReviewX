@@ -7,6 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +44,7 @@ import kotlin.math.roundToInt
 }
 
 private val drawerDestinations = listOf(
-    Triple("auto_awesome", "Grok", "Grok"),
+    Triple("grok", "Grok", "Grok"),
     Triple("bookmarks_outlined", "历史", "Bookmarks"),
     Triple("notifications_outlined", "通知", "NotificationsTimeline"),
     Triple("history_rounded", "本机浏览历史", "LocalHistory"),
@@ -89,7 +92,12 @@ private val drawerIconGap = 12.dp
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical=6.dp)) {
                     drawerDestinations.forEach { (icon, title, kind) ->
                         Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(16.dp)).hapticClickable{onRoute(kind,title)}.padding(horizontal=drawerRowPadding),verticalAlignment=Alignment.CenterVertically){
-                            Box(Modifier.width(drawerIconWidth)){Glyph(icon,size=22,color=colors.onSurfaceVariant)}
+                            Box(Modifier.width(drawerIconWidth)) {
+                                if (icon == "grok") {
+                                    Icon(painterResource(R.drawable.grok), null, Modifier.size(22.dp),
+                                        tint = if (LocalChrome.current.background.luminance() < .5f) Color.White else Color.Black)
+                                } else Glyph(icon,size=22,color=colors.onSurfaceVariant)
+                            }
                             Spacer(Modifier.width(drawerIconGap))
                             Text(title, style = rowStyle)
                         }

@@ -123,8 +123,13 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
     CompositionLocalProvider(LocalActions provides actions,LocalGalleryFlight provides gallery?.flight) {
         ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=root && state.rootTab==0,drawerContent={
             OriginalDrawer(state,onProfile={scope.launch {drawer.close()};model.openOwnProfile()},onRoute={kind,title->
-                val feed=if((!state.loggedIn && kind!="LocalHistory") || (kind=="Grok" && state.expired))Feed("Login",title="账号登录")else Feed(kind,title=title,option=if(kind=="Bookmarks")"account_history"else "")
-                model.open(feed);scope.launch {drawer.close()}
+                scope.launch { drawer.close() }
+                if (kind == "Grok") {
+                    actions.link(GROK_URL)
+                } else {
+                    val feed=if(!state.loggedIn && kind!="LocalHistory")Feed("Login",title="账号登录")else Feed(kind,title=title,option=if(kind=="Bookmarks")"account_history"else "")
+                    model.open(feed)
+                }
             })
         }) {
             Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -198,7 +203,6 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                                     "SearchInput" -> SearchInputPage(model, page, active)
                                                     "SearchTimeline" -> SearchResults(model,page,pageList)
                                                     "LocalHistory" -> HistoryScreen(model,page)
-                                                    "Grok" -> if (active && !page.expired) GrokPage(model, page.screen.key)
                                                     "Article" -> ArticleScreen(page,model)
                                                     "ProfileLink" -> DetailLoading(page.screen.error){model.load()}
                                                     "Browser" -> LaunchedEffect(page.screen.key) { actions.link(page.screen.feed.value);model.back() }

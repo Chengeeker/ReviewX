@@ -1229,28 +1229,27 @@ class UiParityTest {
         compose.waitForIdle()
         Assert.assertEquals(0f,current.fetchSemanticsNode().boundsInRoot.left,2f)
     }
-    @Test fun grokSessionOnlyFollowsTheActiveAccountAndRoute() {
+    @Test fun grokOpensTheChatInACustomTabWithoutPushingAReaderPage() {
         activity.setup()
-        val model = ReaderViewModel(activity.get().application)
-        val field = ReaderViewModel::class.java.getDeclaredField("mutable").apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(model) as kotlinx.coroutines.flow.MutableStateFlow<ReaderState>
-        val session = Session.parse("auth_token=example; ct0=test; twid=u%3D1; gt=guest")
-        ReaderViewModel::class.java.getDeclaredField("session").apply { isAccessible = true }.set(model, session)
-        val screen = ReaderScreen(Feed("Grok", title = "Grok"))
-        val state = ReaderState(accountId = "1", authenticating = false, screens = listOf(screen))
-        flow.value = state
-        Assert.assertSame(session, model.grokSession(screen.key))
-        Assert.assertNull(model.grokSession("other"))
-        flow.value = state.copy(expired = true)
-        Assert.assertNull(model.grokSession(screen.key))
-        flow.value = state.copy(accountId = "2")
-        Assert.assertNull(model.grokSession(screen.key))
-        val cookies = grokCookies(session)
-        Assert.assertEquals(listOf("auth_token", "ct0", "twid"), cookies.map { it.substringBefore('=') })
-        Assert.assertTrue(cookies.all { it.contains("; Domain=x.com; Path=/; Secure;") })
-        Assert.assertTrue(cookies.first().endsWith("; HttpOnly"))
-        Assert.assertFalse(cookies[1].contains("HttpOnly"))
+        val host = activity.get()
+        val packages = org.robolectric.Shadows.shadowOf(host.packageManager)
+        val service = android.content.ComponentName("test.browser", "test.browser.TabService")
+        packages.addServiceIfNotPresent(service).exported = true
+        packages.addIntentFilterForService(service, android.content.IntentFilter(
+            androidx.browser.customtabs.CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION))
+        val model = ReaderViewModel(host.application)
+        compose.setContent {
+            ReviewTheme(JSONObject()) { ReaderApp(model, ReaderState(authenticating = false, accountId = "1")) }
+        }
+        compose.onNodeWithContentDescription("打开侧边栏").performClick()
+        compose.onNodeWithText("Grok").performClick()
+        compose.runOnIdle {
+            val intent = org.robolectric.Shadows.shadowOf(host).nextStartedActivity
+            Assert.assertEquals("https://grok.com/", intent.dataString)
+            Assert.assertEquals(service.packageName, intent.`package`)
+            Assert.assertTrue(intent.hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
+            Assert.assertEquals(1, model.state.value.screens.size)
+        }
     }
     @Test fun drawerFitsMenuContentAndKeepsFlutterSpacingAndRoutes() {
         activity.setup();var route="";var profile=false
@@ -1366,7 +1365,7 @@ class UiParityTest {
             (work.get(model) as? kotlinx.coroutines.Job)?.cancel()
             flow.value = ReaderState(authenticating = false, accountId = "1")
         }
-        for ((title, kind) in listOf("Grok" to "Grok", "历史" to "Bookmarks", "通知" to "NotificationsTimeline", "本机浏览历史" to "LocalHistory")) {
+        for ((title, kind) in listOf("历史" to "Bookmarks", "通知" to "NotificationsTimeline", "本机浏览历史" to "LocalHistory")) {
             compose.onNodeWithContentDescription("打开侧边栏").performClick()
             compose.onNodeWithText(title).performClick()
             val back = compose.onNodeWithContentDescription("返回")

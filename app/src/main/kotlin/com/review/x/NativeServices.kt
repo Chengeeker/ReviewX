@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.media.MediaScannerConnection
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.browser.customtabs.CustomTabsService
 import androidx.core.content.FileProvider
 import coil.Coil
 import kotlinx.coroutines.*
@@ -16,11 +18,23 @@ import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+internal const val GROK_URL = "https://grok.com/"
+
 object NativeServices {
     fun open(context:Context,url:String) {
         require(safeLink(url)) { "不支持的链接" }
+        val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+        if (url == GROK_URL) {
+            // Keep verified app links from handing the chat to a separate Grok app.
+            val service = Intent(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION)
+            val browsers = context.packageManager.queryIntentServices(service, 0).map { it.serviceInfo.packageName }
+            val provider = CustomTabsClient.getPackageName(context, browsers) ?: throw ActivityNotFoundException()
+            tab.intent.setPackage(provider)
+            tab.launchUrl(context, Uri.parse(url))
+            return
+        }
         try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context,Uri.parse(url))
+            tab.launchUrl(context,Uri.parse(url))
         } catch (_: ActivityNotFoundException) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
