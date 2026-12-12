@@ -37,8 +37,8 @@ class AppSettings(context: Context) {
     }.getOrDefault(emptyList())
     fun addSearch(account: String, query: String) = synchronized(mutable) {set("search_history_$account", JSONArray((listOf(query.trim()) + searches(account).filterNot { it.equals(query.trim(), true) }).filter(String::isNotBlank).take(10)).toString())}
     fun removeSearch(account: String, query: String) = synchronized(mutable) {set("search_history_$account", JSONArray(searches(account).filterNot { it.equals(query, true) }).toString())}
-    fun importFlutter(context: Context) {
-        if (bool("flutter_preferences_imported")) return
+    fun importFlutter(context: Context) = synchronized(mutable) {
+        if (bool("flutter_preferences_imported")) return@synchronized
         val old = context.getSharedPreferences("FlutterSharedPreferences", 0)
         val data = snapshot()
         old.all.forEach { (key, value) ->
