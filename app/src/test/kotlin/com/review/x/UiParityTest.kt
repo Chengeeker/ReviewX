@@ -1259,6 +1259,18 @@ class UiParityTest {
         compose.runOnIdle { Assert.assertEquals("Login", model.state.value.screen.feed.kind) }
     }
 
+    @Test fun grokOnlyRecoversOnceFromAnIdleSplash() {
+        Assert.assertFalse(shouldRecoverGrok("2", 7999L, false))
+        Assert.assertTrue(shouldRecoverGrok("2", 8000L, false))
+        Assert.assertFalse(shouldRecoverGrok("2", 16000L, true))
+        for (state in listOf(null, "0", "1", "3", "null")) {
+            Assert.assertFalse(shouldRecoverGrok(state, 16000L, false))
+        }
+        Assert.assertFalse(recentGrokIdentity(null, 1000L))
+        Assert.assertFalse(recentGrokIdentity(1000L, 999L))
+        Assert.assertTrue(recentGrokIdentity(1000L, 120999L))
+        Assert.assertFalse(recentGrokIdentity(1000L, 121000L))
+    }
     @Test fun grokOnlyUsesTheActiveXSession() {
         activity.setup()
         val model = ReaderViewModel(activity.get().application)

@@ -2,6 +2,7 @@ package com.review.x
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.webkit.*
 import android.widget.FrameLayout
@@ -25,6 +26,7 @@ import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
@@ -33,6 +35,23 @@ import kotlin.coroutines.suspendCoroutine
 internal const val GROK_URL = "https://x.com/i/grok"
 private const val PROFILE = "reviewx-grok"
 private val browserLock = Mutex()
+
+// Only report structural state. Never read chat text, form values or verification data.
+private const val GROK_STATE = """
+(() => {
+    if (location.origin !== 'https://x.com' ||
+        !(location.pathname === '/i/grok' || location.pathname.startsWith('/i/grok/'))) return 0;
+    const visible = selector => Array.from(document.querySelectorAll(selector)).some(e => e.getClientRects().length);
+    if (visible('textarea, [contenteditable="true"], [role="textbox"]')) return 1;
+    if (visible('iframe, input, button, a[href], [role="button"], [contenteditable]')) return 0;
+    const logos = Array.from(document.querySelectorAll('#react-root svg')).filter(e => e.getClientRects().length);
+    if (logos.length !== 1) return 0;
+    return document.readyState === 'complete' ? 2 : 3;
+})();
+"""
+
+internal fun shouldRecoverGrok(state: String?, elapsedMs: Long, retried: Boolean) =
+    state == "2" && elapsedMs >= 8_000 && !retried
 
 // X renders its own theme and navigation after loading the mobile shell.
 private const val GROK_NAVIGATION = """
@@ -77,7 +96,9 @@ internal fun isGrokPage(uri: Uri): Boolean =
 @Composable
 internal fun GrokBrowser(model: ReaderViewModel, account: String, close: () -> Unit) {
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        var attempt by remember { mutableIntStateOf(0) }
+        var refresh by remember { mutableIntStateOf(0) }
+        var failure by remember { mutableStateOf<ApiFailure?>(null) }
+        val retry: () -> Unit = { failure = null; refresh++ }
         val background = LocalChrome.current.background
         val mode = LocalSettings.current.optInt("refresh_rate")
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -94,13 +115,22 @@ internal fun GrokBrowser(model: ReaderViewModel, account: String, close: () -> U
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = hapticClick(close)) { Glyph("close_rounded", "关闭 Grok") }
                     Text("x.com", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = hapticClick { attempt++ }) { Glyph("refresh_rounded", "重新加载 Grok") }
+                    IconButton(onClick = hapticClick(retry)) { Glyph("refresh_rounded", "重新加载 Grok") }
                 }
-                key(attempt, LocalDarkTheme.current, LocalSettings.current.optBoolean("key_is_pure_black_dark")) {
-                    GrokContent(model, account, retry = { attempt++ }, login = {
-                        close()
-                        model.open(Feed("Login", title = "账号登录"))
-                    })
+                val problem = failure
+                if (problem != null) {
+                    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(problem.message.orEmpty())
+                        FlutterTextButton(onClick = {
+                            if (problem.expired) {
+                                close()
+                                model.open(Feed("Login", title = "账号登录"))
+                            } else retry()
+                        }) { Text(if (problem.expired) "登录 X" else "重试") }
+                    }
+                } else key(LocalDarkTheme.current, LocalSettings.current.optBoolean("key_is_pure_black_dark")) {
+                    GrokContent(model, account, refresh, retry) { failure = it }
                 }
             }
         }
@@ -109,20 +139,10 @@ internal fun GrokBrowser(model: ReaderViewModel, account: String, close: () -> U
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun GrokContent(model: ReaderViewModel, account: String, retry: () -> Unit, login: () -> Unit) {
+private fun GrokContent(model: ReaderViewModel, account: String, refresh: Int, retry: () -> Unit, fail: (ApiFailure) -> Unit) {
     val context = LocalContext.current
     val background = LocalChrome.current.background.toArgb()
-    var failure by remember { mutableStateOf<ApiFailure?>(null) }
-    failure?.let { problem ->
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(problem.message.orEmpty())
-            FlutterTextButton(onClick = if (problem.expired) login else retry) {
-                Text(if (problem.expired) "登录 X" else "重试")
-            }
-        }
-        return
-    }
+    val currentRefresh by rememberUpdatedState(refresh)
     val dark = LocalDarkTheme.current
     val black = LocalSettings.current.optBoolean("key_is_pure_black_dark")
     val frame = remember {
@@ -131,13 +151,15 @@ private fun GrokContent(model: ReaderViewModel, account: String, retry: () -> Un
             ViewCompat.setOnApplyWindowInsetsListener(this) { _, _ -> WindowInsetsCompat.CONSUMED }
         }
     }
-    var loading by remember { mutableStateOf(true) }
-    var slow by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf(GrokStage.Loading) }
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { frame }, modifier = Modifier.fillMaxSize())
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (slow) Surface(Modifier.align(Alignment.TopCenter)) {
-            Text("对话尚未加载，可点右上角刷新", Modifier.padding(12.dp))
+        if (stage == GrokStage.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (stage == GrokStage.Stalled) Surface(Modifier.align(Alignment.TopCenter)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Grok 加载较慢", Modifier.weight(1f))
+                FlutterTextButton(onClick = retry) { Text("重新加载") }
+            }
         }
     }
     LaunchedEffect(frame) {
@@ -146,8 +168,11 @@ private fun GrokContent(model: ReaderViewModel, account: String, retry: () -> Un
                 !WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
                 throw ApiFailure("请更新 Android System WebView 后再打开 Grok")
             }
-            AppNetwork.awaitWebView(context.applicationContext)
-            val session = model.verifiedGrokSession(account)
+            val start = SystemClock.elapsedRealtime()
+            val session = withTimeoutOrNull(15_000) {
+                AppNetwork.awaitWebView(context.applicationContext)
+                model.verifiedGrokSession(account)
+            } ?: throw ApiFailure("确认 X 账号超时，请检查网络后重试")
             // Wait for cleanup on rapid reopen, including writes still in flight when the tab closed.
             browserLock.withLock {
                 val profile = ProfileStore.getInstance().getOrCreateProfile(PROFILE)
@@ -166,11 +191,10 @@ private fun GrokContent(model: ReaderViewModel, account: String, retry: () -> Un
                     }
                     ensureActive()
                     check(model.grokSession(account) === session)
-                    check(Session.parse(manager.getCookie(GROK_URL).orEmpty()).userId == account)
                     val theme = if (dark) android.R.style.Theme_Material_NoActionBar
                                 else android.R.style.Theme_Material_Light_NoActionBar
                     val web = WebView(ContextThemeWrapper(context, theme))
-                    val client = GrokClient({ loading = false }, { failure = it })
+                    val client = GrokClient(fail)
                     try {
                         WebViewCompat.setProfile(web, PROFILE)
                         web.setBackgroundColor(background)
@@ -183,21 +207,20 @@ private fun GrokContent(model: ReaderViewModel, account: String, retry: () -> Un
                             domStorageEnabled = true
                             useWideViewPort = true
                         }
-                        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                            WebViewCompat.addDocumentStartJavaScript(web, GROK_NAVIGATION, setOf("https://x.com"))
-                        }
                         web.webChromeClient = WebChromeClient()
                         web.webViewClient = client
                         frame.addView(web, -1, -1)
-                        web.loadUrl(GROK_URL)
-                        // Page completion can precede the X chat UI. Check only for an input, never its contents.
-                        delay(15000)
-                        if (!client.rendererGone) web.evaluateJavascript(
-                            """!!document.querySelector('textarea, [contenteditable="true"], [role="textbox"]')"""
-                        ) { result -> slow = result == "false" }
-                        delay(5000)
-                        slow = false
-                        awaitCancellation()
+                        DiagnosticLog.record("grok.prepare", duration = SystemClock.elapsedRealtime() - start)
+                        // Refresh in this isolated WebView so downloaded scripts survive a stalled X boot.
+                        snapshotFlow { currentRefresh }.collectLatest {
+                            repeat(2) { attempt ->
+                                check(model.grokSession(account) === session && !client.rendererGone)
+                                check(Session.parse(manager.getCookie(GROK_URL).orEmpty()).userId == account)
+                                stage = GrokStage.Loading
+                                web.loadUrl(GROK_URL)
+                                if (!client.awaitChat(web, attempt > 0) { stage = it }) return@collectLatest
+                            }
+                        }
                     } finally {
                         frame.removeView(web)
                         if (!client.rendererGone) web.stopLoading()
@@ -210,17 +233,60 @@ private fun GrokContent(model: ReaderViewModel, account: String, retry: () -> Un
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            failure = error as? ApiFailure ?: ApiFailure("无法在当前账号打开 Grok，请检查系统 WebView 后重试")
+            fail(error as? ApiFailure ?: ApiFailure("无法在当前账号打开 Grok，请检查系统 WebView 后重试"))
         }
     }
 }
 
+private enum class GrokStage { Loading, Ready, Stalled }
+
 private class GrokClient(
-    val loaded: () -> Unit,
     val fail: (ApiFailure) -> Unit,
 ) : WebViewClient() {
     var rendererGone = false
         private set
+
+    // Only a completed, non-interactive X splash can request one retry.
+    suspend fun awaitChat(web: WebView, retried: Boolean, update: (GrokStage) -> Unit): Boolean {
+        val started = SystemClock.elapsedRealtime()
+        var stalled = false
+        while (true) {
+            delay(if (stalled) 3000L else 750L)
+            if (rendererGone) return false
+            val state = withTimeoutOrNull(1500L) {
+                suspendCancellableCoroutine<String?> { done ->
+                    web.evaluateJavascript(GROK_STATE) { done.resume(it) }
+                }
+            }
+            val elapsed = SystemClock.elapsedRealtime() - started
+            if (rendererGone) return false
+            if (state == "1") {
+                update(GrokStage.Ready)
+                web.evaluateJavascript(GROK_NAVIGATION, null)
+                DiagnosticLog.record("grok.ready", duration = elapsed)
+                return false
+            }
+            if (shouldRecoverGrok(state, elapsed, retried)) {
+                DiagnosticLog.record("grok.splash.retry", duration = elapsed)
+                return true
+            }
+            if (elapsed >= 15_000 && !stalled) {
+                DiagnosticLog.record("grok.stalled", duration = elapsed)
+                update(GrokStage.Stalled)
+                stalled = true
+            }
+            if (elapsed >= 60_000) {
+                if (state == "2" || state == "3" || state == null) fail(ApiFailure("X 启动页加载超时，请检查网络后重试"))
+                else {
+                    // Leave interactive pages intact if X changes its composer markup.
+                    update(GrokStage.Ready)
+                    web.evaluateJavascript(GROK_NAVIGATION, null)
+                }
+                return false
+            }
+        }
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url
         if (uri.scheme != "https") return true
@@ -240,13 +306,17 @@ private class GrokClient(
     override fun doUpdateVisitedHistory(view: WebView, url: String, reload: Boolean) {
         if (url != "about:blank") checkLocation(Uri.parse(url))
     }
-    override fun onPageCommitVisible(view: WebView, url: String) {
-        if (isGrokPage(Uri.parse(url)) && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            view.evaluateJavascript(GROK_NAVIGATION, null)
+    private fun recordFailure(request: WebResourceRequest, status: Int) {
+        if (request.isForMainFrame) DiagnosticLog.record("grok.document.error", status)
+        else if (request.url.host == "abs.twimg.com" && request.url.path?.endsWith(".js") == true) {
+            DiagnosticLog.record("grok.script.error", status)
         }
     }
-    override fun onPageFinished(view: WebView, url: String) { loaded() }
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+        recordFailure(request, response.statusCode)
+    }
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        recordFailure(request, error.errorCode)
         if (request.isForMainFrame) fail(ApiFailure("Grok 加载失败，请检查网络"))
     }
     @androidx.annotation.RequiresApi(26)

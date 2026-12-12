@@ -28,6 +28,9 @@ data class ReaderState(val user: User? = null, val accountId: String? = null, va
     val screen get() = screens.last()
     val loggedIn get() = accountId != null
 }
+internal fun recentGrokIdentity(verifiedAt: Long?, now: Long) =
+    verifiedAt != null && now - verifiedAt in 0L until 120_000L
+
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
     val settings = AppSettings(application)
     val backup = BackupService(application, settings)
@@ -36,7 +39,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private val vault = SessionVault(application)
     private val mutable = MutableStateFlow(ReaderState(restoring=true,settings=settings.snapshot()))
     val state = mutable.asStateFlow()
+    private var verifiedAt: Long? = null
     private var session: Session? = null
+        set(value) {
+            field = value
+            verifiedAt = null
+        }
     private var work: Job? = null
     private var generation = 0
     private var accountEpoch = 0
@@ -116,6 +124,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 if(epoch!=generation) {return@launch}
                 withContext(Dispatchers.IO) { vault.writeSecret(validated.cookie, recoverUnreadable = true); settings.set("flutter_credentials_imported",true); snapshots.profile(user.id,user) }
                 accountEpoch++; session=validated; updated.clear();deleted.clear(); roots.clear()
+                verifiedAt = android.os.SystemClock.elapsedRealtime()
                 mutable.value=ReaderState(user=user,accountId=user.id,authenticating=false,settings=settings.snapshot())
                 work=null; load(); NotificationWorker.sync(getApplication(),true)
                 pendingLink?.let { pendingLink=null; handleLink(it) }
@@ -129,7 +138,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val user=repository.validate(captured.cookie).second
-                if(epoch!=accountEpoch) return@launch
+                if(epoch!=accountEpoch || session !== captured) return@launch
+                verifiedAt = android.os.SystemClock.elapsedRealtime()
                 mutable.value=mutable.value.copy(user=user,expired=false)
                 withContext(Dispatchers.IO) { snapshots.profile(user.id,user) }
                 if(userTriggered && epoch==accountEpoch)message("X 已确认当前登录请求有效")
@@ -147,11 +157,14 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
     internal suspend fun verifiedGrokSession(account: String): Session {
         val captured = grokSession(account) ?: throw ApiFailure("请先登录 X", expired = true)
+        // Only reuse a live server check on this same session, never a restored user snapshot.
+        if (recentGrokIdentity(verifiedAt, android.os.SystemClock.elapsedRealtime())) return captured
         val epoch = accountEpoch
         val user = repository.validate(captured.cookie).second
         if (epoch != accountEpoch || grokSession(account) !== captured || user.id != account) {
             throw ApiFailure("账号已改变，请重新打开 Grok")
         }
+        verifiedAt = android.os.SystemClock.elapsedRealtime()
         return captured
     }
     fun openOwnProfile() {
