@@ -1252,7 +1252,9 @@ class UiParityTest {
                 Assert.assertEquals("https://x.com/i/grok", intent.dataString)
                 Assert.assertEquals(browser, intent.`package`)
                 Assert.assertTrue(intent.hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
-                Assert.assertFalse(intent.hasExtra(android.provider.Browser.EXTRA_HEADERS))
+                // AndroidX Custom Tabs may add the device locale automatically.
+                val headers = intent.getBundleExtra(android.provider.Browser.EXTRA_HEADERS)
+                Assert.assertTrue(headers?.keySet().orEmpty().all { it == "Accept-Language" })
                 Assert.assertEquals(1, model.state.value.screens.size)
             }
         }
