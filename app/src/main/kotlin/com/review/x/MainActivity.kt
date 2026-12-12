@@ -90,8 +90,12 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
     }
     val context=LocalContext.current;val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed)
     val snackbar=remember { SnackbarHostState() };var gallery by remember { mutableStateOf<GalleryRequest?>(null) };var composer by remember { mutableStateOf<ComposeRequest?>(null) }
-    val actions=remember(model) { UiActions(model,{ gallery=it },{ composer=it },{ url ->
-        if(DeepLinks.parse(url)?.kind !in listOf(null,"other")) model.handleLink(url)
+    var showGrok by remember(state.accountId, state.screen.key, state.expired) { mutableStateOf(false) }
+    val actions=remember(model, context, state.accountId, state.screen.key, state.expired) { UiActions(model,{ gallery=it },{ composer=it },{ url ->
+        if (url == GROK_URL) {
+            if (state.loggedIn && !state.expired) showGrok = true
+            else model.open(Feed("Login", title = "账号登录"))
+        } else if(DeepLinks.parse(url)?.kind !in listOf(null,"other")) model.handleLink(url)
         else runCatching { NativeServices.open(context,url) }.onFailure { model.message("无法打开链接，请检查是否安装浏览器") }
     }) }
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it);model.message(null) } }
@@ -238,6 +242,9 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
             }
         }
         if(clearHistory)FlutterAlertDialog(onDismissRequest={clearHistory=false},title={Text("清空本机历史？")},confirmButton={CompositionLocalProvider(LocalHapticFeedback provides historyHaptics){FlutterTextButton(onClick={state.accountId?.let {model.setSetting("history_$it","[]")};clearHistory=false}){Text("清空")}}},dismissButton={CompositionLocalProvider(LocalHapticFeedback provides historyHaptics){FlutterTextButton(onClick={clearHistory=false}){Text("取消")}}})
+        if (showGrok && state.accountId != null && !state.expired) {
+            GrokBrowser(model, state.accountId) { showGrok = false }
+        }
         if(composer!=null) ComposerScreen(composer!!,model) { composer=null }
         if(gallery!=null) MediaGallery(gallery!!,model) { gallery=null }
     }

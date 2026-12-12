@@ -6,9 +6,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.media.MediaScannerConnection
-import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.browser.customtabs.CustomTabsService
 import androidx.core.content.FileProvider
 import coil.Coil
 import kotlinx.coroutines.*
@@ -18,23 +16,10 @@ import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-internal const val GROK_URL = "https://x.com/i/grok"
-
 object NativeServices {
     fun open(context:Context,url:String) {
         require(safeLink(url)) { "不支持的链接" }
         val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
-        if (url == GROK_URL) {
-            // Prefer Chrome's existing X session and keep the X app from intercepting this tab.
-            val service = Intent(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION)
-            val browsers = context.packageManager.queryIntentServices(service, 0).map { it.serviceInfo.packageName }
-            val provider = browsers.firstOrNull { it == "com.android.chrome" }
-                ?: CustomTabsClient.getPackageName(context, browsers)
-                ?: throw ActivityNotFoundException()
-            tab.intent.setPackage(provider)
-            tab.launchUrl(context, Uri.parse(url))
-            return
-        }
         try {
             tab.launchUrl(context,Uri.parse(url))
         } catch (_: ActivityNotFoundException) {

@@ -139,6 +139,21 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             finally {if((userTriggered||onValidated!=null) && epoch==accountEpoch)mutable.value=mutable.value.copy(authenticating=false)}
         }
     }
+    internal fun grokSession(account: String): Session? {
+        val current = state.value
+        return session?.takeIf {
+            !current.expired && !current.restoring && current.accountId == account && it.userId == account
+        }
+    }
+    internal suspend fun verifiedGrokSession(account: String): Session {
+        val captured = grokSession(account) ?: throw ApiFailure("请先登录 X", expired = true)
+        val epoch = accountEpoch
+        val user = repository.validate(captured.cookie).second
+        if (epoch != accountEpoch || grokSession(account) !== captured || user.id != account) {
+            throw ApiFailure("账号已改变，请重新打开 Grok")
+        }
+        return captured
+    }
     fun openOwnProfile() {
         val state=mutable.value
         if(!state.loggedIn){open(Feed("Login",title="账号登录"));return}

@@ -1229,34 +1229,63 @@ class UiParityTest {
         compose.waitForIdle()
         Assert.assertEquals(0f,current.fetchSemanticsNode().boundsInRoot.left,2f)
     }
-    @Test fun grokOpensTheChatInACustomTabWithoutPushingAReaderPage() {
+    @Test fun grokUsesTheAppBrowserAndClosesOnAccountChanges() {
         activity.setup()
         val host = activity.get()
-        val packages = org.robolectric.Shadows.shadowOf(host.packageManager)
-        fun registerBrowser(name: String) {
-            val service = android.content.ComponentName(name, "$name.TabService")
-            packages.addServiceIfNotPresent(service).exported = true
-            packages.addIntentFilterForService(service, android.content.IntentFilter(
-                androidx.browser.customtabs.CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION))
-        }
         val model = ReaderViewModel(host.application)
-        compose.setContent {
-            ReviewTheme(JSONObject()) { ReaderApp(model, ReaderState(authenticating = false, accountId = "1")) }
-        }
-        for (browser in listOf("test.browser", "com.android.chrome")) {
-            registerBrowser(browser)
+        var state by mutableStateOf(ReaderState(authenticating = false, accountId = "1"))
+        compose.setContent { ReviewTheme(JSONObject()) { ReaderApp(model, state) } }
+        fun openGrok() {
             compose.onNodeWithContentDescription("打开侧边栏").performClick()
             compose.onNodeWithText("Grok").performClick()
+            compose.onNodeWithContentDescription("关闭 Grok").assertIsDisplayed()
+            compose.onNodeWithText("x.com").assertIsDisplayed()
             compose.runOnIdle {
-                val intent = org.robolectric.Shadows.shadowOf(host).nextStartedActivity
-                Assert.assertEquals("https://x.com/i/grok", intent.dataString)
-                Assert.assertEquals(browser, intent.`package`)
-                Assert.assertTrue(intent.hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
-                // AndroidX Custom Tabs may add the device locale automatically.
-                val headers = intent.getBundleExtra(android.provider.Browser.EXTRA_HEADERS)
-                Assert.assertTrue(headers?.keySet().orEmpty().all { it == "Accept-Language" })
+                Assert.assertNull(org.robolectric.Shadows.shadowOf(host).nextStartedActivity)
                 Assert.assertEquals(1, model.state.value.screens.size)
             }
+        }
+        openGrok()
+        compose.onNodeWithContentDescription("关闭 Grok").performClick()
+        compose.onNodeWithContentDescription("关闭 Grok").assertDoesNotExist()
+        openGrok()
+        compose.runOnIdle { state = state.copy(accountId = "2") }
+        compose.onNodeWithContentDescription("关闭 Grok").assertDoesNotExist()
+        openGrok()
+        compose.runOnIdle { state = state.copy(accountId = null) }
+        compose.onNodeWithContentDescription("关闭 Grok").assertDoesNotExist()
+        compose.onNodeWithContentDescription("打开侧边栏").performClick()
+        compose.onNodeWithText("Grok").performClick()
+        compose.runOnIdle { Assert.assertEquals("Login", model.state.value.screen.feed.kind) }
+    }
+
+    @Test fun grokOnlyUsesTheActiveXSession() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        (ReaderViewModel::class.java.getDeclaredField("work").apply { isAccessible = true }.get(model) as? kotlinx.coroutines.Job)?.cancel()
+        @Suppress("UNCHECKED_CAST")
+        val flow = ReaderViewModel::class.java.getDeclaredField("mutable").apply { isAccessible = true }
+            .get(model) as kotlinx.coroutines.flow.MutableStateFlow<ReaderState>
+        val session = Session.parse("auth_token=example; ct0=test; twid=u%3D1; gt=guest")
+        ReaderViewModel::class.java.getDeclaredField("session").apply { isAccessible = true }.set(model, session)
+        val current = ReaderState(accountId = "1", authenticating = false)
+        flow.value = current
+        Assert.assertSame(session, model.grokSession("1"))
+        flow.value = current.copy(expired = true)
+        Assert.assertNull(model.grokSession("1"))
+        flow.value = current.copy(accountId = "2")
+        Assert.assertNull(model.grokSession("1"))
+        Assert.assertNull(model.grokSession("2"))
+        val cookies = grokCookies(session)
+        Assert.assertEquals(listOf("auth_token", "ct0", "twid"), cookies.map { it.substringBefore('=') })
+        Assert.assertTrue(cookies.all { it.contains("; Domain=x.com; Path=/; Secure;") })
+        Assert.assertTrue(cookies.first().endsWith("; HttpOnly"))
+        Assert.assertFalse(cookies[1].contains("HttpOnly"))
+        Assert.assertEquals("https://x.com/i/grok", GROK_URL)
+        Assert.assertTrue(isGrokPage(android.net.Uri.parse("$GROK_URL?conversation=1")))
+        listOf("https://grok.com/", "https://x.com.evil.test/i/grok", "https://x.com/i/grok2",
+            "http://x.com/i/grok", "https://x.com/i/flow/login").forEach {
+            Assert.assertFalse(isGrokPage(android.net.Uri.parse(it)))
         }
     }
     @Test fun drawerFitsMenuContentAndKeepsFlutterSpacingAndRoutes() {
