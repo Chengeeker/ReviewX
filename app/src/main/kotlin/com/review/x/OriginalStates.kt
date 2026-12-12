@@ -41,6 +41,7 @@ import kotlin.math.roundToInt
 }
 
 private val drawerDestinations = listOf(
+    Triple("auto_awesome", "Grok", "Grok"),
     Triple("bookmarks_outlined", "历史", "Bookmarks"),
     Triple("notifications_outlined", "通知", "NotificationsTimeline"),
     Triple("history_rounded", "本机浏览历史", "LocalHistory"),

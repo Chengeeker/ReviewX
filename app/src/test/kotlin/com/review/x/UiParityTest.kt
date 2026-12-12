@@ -1229,6 +1229,29 @@ class UiParityTest {
         compose.waitForIdle()
         Assert.assertEquals(0f,current.fetchSemanticsNode().boundsInRoot.left,2f)
     }
+    @Test fun grokSessionOnlyFollowsTheActiveAccountAndRoute() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val field = ReaderViewModel::class.java.getDeclaredField("mutable").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(model) as kotlinx.coroutines.flow.MutableStateFlow<ReaderState>
+        val session = Session.parse("auth_token=example; ct0=test; twid=u%3D1; gt=guest")
+        ReaderViewModel::class.java.getDeclaredField("session").apply { isAccessible = true }.set(model, session)
+        val screen = ReaderScreen(Feed("Grok", title = "Grok"))
+        val state = ReaderState(accountId = "1", authenticating = false, screens = listOf(screen))
+        flow.value = state
+        Assert.assertSame(session, model.grokSession(screen.key))
+        Assert.assertNull(model.grokSession("other"))
+        flow.value = state.copy(expired = true)
+        Assert.assertNull(model.grokSession(screen.key))
+        flow.value = state.copy(accountId = "2")
+        Assert.assertNull(model.grokSession(screen.key))
+        val cookies = grokCookies(session)
+        Assert.assertEquals(listOf("auth_token", "ct0", "twid"), cookies.map { it.substringBefore('=') })
+        Assert.assertTrue(cookies.all { it.contains("; Domain=x.com; Path=/; Secure;") })
+        Assert.assertTrue(cookies.first().endsWith("; HttpOnly"))
+        Assert.assertFalse(cookies[1].contains("HttpOnly"))
+    }
     @Test fun drawerFitsMenuContentAndKeepsFlutterSpacingAndRoutes() {
         activity.setup();var route="";var profile=false
         var viewport by mutableStateOf(411.dp)
@@ -1253,10 +1276,13 @@ class UiParityTest {
         fun bounds(text:String)=compose.onNodeWithText(text,useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
         capture("drawer-light")
         val anchor=bounds("未登录 / 访客")
+        Assert.assertEquals(48f, (bounds("历史").top - bounds("Grok").top) / density, 1.5f)
+        Assert.assertEquals(bounds("历史").left, bounds("Grok").left, 1f)
+        compose.onNodeWithText("Grok").performClick();Assert.assertEquals("Grok",route)
         for(text in listOf("历史","通知","本机浏览历史")){
             val expected=reference.getJSONObject(text);val actual=bounds(text)
             Assert.assertEquals("$text x",expected.getDouble("x"),(actual.left/density).toDouble(),1.0)
-            Assert.assertEquals("$text y",expected.getDouble("y")-reference.getJSONObject("未登录 / 访客").getDouble("y"),((actual.top-anchor.top)/density).toDouble(),1.5)
+            Assert.assertEquals("$text y",expected.getDouble("y")+48-reference.getJSONObject("未登录 / 访客").getDouble("y"),((actual.top-anchor.top)/density).toDouble(),1.5)
         }
         compose.onNodeWithText("本机浏览历史").performClick();Assert.assertEquals("LocalHistory",route)
         compose.onNodeWithText("未登录 / 访客").performClick();Assert.assertTrue(profile)
@@ -1298,7 +1324,7 @@ class UiParityTest {
                 ReviewTheme(settings) { ReaderApp(model, ReaderState(authenticating = false, settings = settings)) }
             }
         }
-        for (title in listOf("历史", "通知", "本机浏览历史", "未登录 / 访客")) {
+        for (title in listOf("Grok", "历史", "通知", "本机浏览历史", "未登录 / 访客")) {
             compose.onNodeWithContentDescription("打开侧边栏").performClick()
             val item = compose.onNodeWithText(title)
             val before = events.size
@@ -1308,12 +1334,12 @@ class UiParityTest {
             compose.runOnIdle { Assert.assertEquals(before + 1, events.size) }
         }
         compose.runOnIdle {
-            Assert.assertEquals(8, events.size)
+            Assert.assertEquals(10, events.size)
             enabled = false
         }
         compose.onNodeWithContentDescription("打开侧边栏").performClick()
-        compose.onNodeWithText("历史").performClick()
-        compose.runOnIdle { Assert.assertEquals(8, events.size) }
+        compose.onNodeWithText("Grok").performClick()
+        compose.runOnIdle { Assert.assertEquals(10, events.size) }
     }
     @Test fun drawerDestinationBackButtonsGiveOneHapticAndHonorSetting() {
         activity.setup()
@@ -1340,7 +1366,7 @@ class UiParityTest {
             (work.get(model) as? kotlinx.coroutines.Job)?.cancel()
             flow.value = ReaderState(authenticating = false, accountId = "1")
         }
-        for ((title, kind) in listOf("历史" to "Bookmarks", "通知" to "NotificationsTimeline", "本机浏览历史" to "LocalHistory")) {
+        for ((title, kind) in listOf("Grok" to "Grok", "历史" to "Bookmarks", "通知" to "NotificationsTimeline", "本机浏览历史" to "LocalHistory")) {
             compose.onNodeWithContentDescription("打开侧边栏").performClick()
             compose.onNodeWithText(title).performClick()
             val back = compose.onNodeWithContentDescription("返回")
