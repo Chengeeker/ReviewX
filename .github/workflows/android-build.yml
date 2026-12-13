@@ -2,7 +2,7 @@ name: Build Android ARM64
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/preview-lucent-menus]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,16 @@ jobs:
           packages: 'platforms;android-36 build-tools;37.0.0'
       - name: Build, lint, and test Release
         run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - name: Report menu regression failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          for path in Path("app/build/test-results").rglob("TEST-*PostMenuGlassTest.xml"):
+              for failure in ElementTree.parse(path).iter("failure"):
+                  print(failure.get("message", "")[:300])
+          PY
       - name: Verify and stage the ARM64 APK
         run: |
           apk=app/build/outputs/apk/release/app-release-unsigned.apk

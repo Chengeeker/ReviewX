@@ -105,8 +105,8 @@ private val settingsCardColor: Color
             onCommit = { model.setSetting("font_weight_delta", it); model.setSetting("custom_font_weight", true) })
         FontSizeSetting(LocalReading.current.optDouble("appTextScale", 1.0).toFloat()) { model.setReading("appTextScale", it.toDouble()) }
         AppearanceSection("底部导航"){SettingSwitch("悬浮胶囊底栏 (MD3 Expressive)",settings.optBoolean("floating_nav",true),{model.setSetting("floating_nav",it)},icon="dock_rounded")}
-        AppearanceSection("显示效果"){SettingSwitch("使用液态玻璃效果",settings.optBoolean("use_liquid_glass_effect"),{model.setSetting("use_liquid_glass_effect",it)},"应用于悬浮底栏和图片画廊按钮","blur_on_rounded")
-            if(settings.optBoolean("use_liquid_glass_effect") && settings.optBoolean("floating_nav",true)) NavigationGlassChoice(settings.optBoolean("translucentNavigationGlass", false), hapticsEnabled = settings.optBoolean("haptics", true)) { model.setSetting("translucentNavigationGlass", it) }
+        AppearanceSection("显示效果"){SettingSwitch("使用液态玻璃效果",settings.optBoolean("use_liquid_glass_effect"),{model.setSetting("use_liquid_glass_effect",it)},"适用于顶栏、帖子菜单、悬浮底栏和图库控件","blur_on_rounded")
+            if(settings.optBoolean("use_liquid_glass_effect")) NavigationGlassChoice(settings.optBoolean("translucentNavigationGlass", false), hapticsEnabled = settings.optBoolean("haptics", true)) { model.setSetting("translucentNavigationGlass", it) }
         }
         AppearanceSection("屏幕显示"){SettingRow("屏幕帧率设置",icon="speed_rounded",onClick={model.open(Feed("Display",title="屏幕刷新率"))})}
         if(Build.VERSION.SDK_INT>=34)AppearanceSection("手势与动效"){SettingSwitch("可预测性返回",settings.optBoolean("predictive_back"),{model.setSetting("predictive_back",it)},"应用内页面随系统返回手势预览上一页","swipe_rounded")}

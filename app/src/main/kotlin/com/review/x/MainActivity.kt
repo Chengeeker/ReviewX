@@ -154,7 +154,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                         state.screen.feed.kind in setOf("Reading", "Storage", "Cache", "WebDAV", "Diagnostics", "NotificationsTimeline", "LocalHistory") ||
                         state.screen.feed.option == "account_history"
                     val floating = state.settings.optBoolean("floating_nav", true)
-                    val sample = frosted || root && floating && state.settings.optBoolean("use_liquid_glass_effect")
+                    val sample = frosted || state.settings.optBoolean("use_liquid_glass_effect")
                     val backdrop = rememberBackdrop()
                     val statusInset = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
                     val navigationInsets = WindowInsets.navigationBarsIgnoringVisibility

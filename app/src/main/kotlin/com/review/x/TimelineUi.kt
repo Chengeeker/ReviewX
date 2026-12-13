@@ -184,7 +184,8 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text("回复",Modifier.weight(1f));Box {
                             Row(Modifier.hapticClickable{menu=true}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(when(screen.feed.option){"Recency"->"最近";"Likes"->"喜欢";else->"相关"});Spacer(Modifier.width(4.dp));Glyph("expand_more",size=20)}
-                            DropdownMenu(menu,{menu=false}) {listOf("Relevance" to "相关","Recency" to "最近","Likes" to "喜欢").forEach { (key,title)->DropdownMenuItem(text={Text(title)},leadingIcon={if(key==screen.feed.option||key=="Relevance"&&screen.feed.option.isBlank())Glyph("check")else Spacer(Modifier.size(24.dp))},onClick={menu=false;if(screen.feed.option!=key)model.replaceFeed(screen.feed.copy(option=key))})}}
+                            val shape = RoundedCornerShape(12.dp)
+                            PostDropdownMenu(menu, { menu = false }, timelineMenuGlass(shape), shape) {listOf("Relevance" to "相关","Recency" to "最近","Likes" to "喜欢").forEach { (key,title)->DropdownMenuItem(text={Text(title)},leadingIcon={if(key==screen.feed.option||key=="Relevance"&&screen.feed.option.isBlank())Glyph("check")else Spacer(Modifier.size(24.dp))},onClick={menu=false;if(screen.feed.option!=key)model.replaceFeed(screen.feed.copy(option=key))})}}
                         }
                     }
                 }
@@ -430,34 +431,37 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
             color = if (subtleDivider || homeLayout) scheme.onSurface.copy(alpha = .08f) else scheme.outlineVariant,
         )
     }
-    if (menu) FlutterBottomSheet(onDismissRequest = { menu = false }) {
-        val canMutate = !model.blocked(post.id)
-        fun close(action: () -> Unit) {
-            menu = false
-            action()
-        }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-            PostMenuAction("复制正文", "content_copy_rounded") { close { NativeServices.copy(context, post.text) } }
-            PostMenuAction("复制链接", "link_rounded") { close { NativeServices.copy(context, post.url) } }
-            PostMenuAction("在应用内浏览", "open_in_browser") {
-                close {
-                    runCatching { NativeServices.open(context, post.url) }.onFailure { model.message("无法打开浏览器") }
+    if (menu) {
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        PostMenuSheet({ menu = false }, timelineMenuGlass(shape), shape) {
+            val canMutate = !model.blocked(post.id)
+            fun close(action: () -> Unit) {
+                menu = false
+                action()
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                PostMenuAction("复制正文", "content_copy_rounded") { close { NativeServices.copy(context, post.text) } }
+                PostMenuAction("复制链接", "link_rounded") { close { NativeServices.copy(context, post.url) } }
+                PostMenuAction("在应用内浏览", "open_in_browser") {
+                    close {
+                        runCatching { NativeServices.open(context, post.url) }.onFailure { model.message("无法打开浏览器") }
+                    }
                 }
-            }
-            PostMenuAction("回复", "chat_bubble_outline") { close { actions.compose(ComposeRequest(reply = post)) } }
-            PostMenuAction("引用", "format_quote") { close { actions.compose(ComposeRequest(quote = post)) } }
-            PostMenuAction(if (post.bookmarked) "移除书签" else "保存到书签", "bookmark_border_rounded", enabled = canMutate) {
-                close { model.mutate(post, "bookmark") }
-            }
-            if (post.reposted) PostMenuAction("撤销转推", "repeat", enabled = canMutate) {
-                close { model.mutate(post, "repost") }
-            }
-            if (homeLayout) PostMenuAction("分享帖子", "share_outlined") {
-                close { NativeServices.share(context, post.url, "分享帖子") }
-            }
-            if (accountState.accountId == post.author.id) {
-                FlutterDivider()
-                PostMenuAction("删除帖子", "delete_outline", enabled = canMutate, danger = true) { close { delete = true } }
+                PostMenuAction("回复", "chat_bubble_outline") { close { actions.compose(ComposeRequest(reply = post)) } }
+                PostMenuAction("引用", "format_quote") { close { actions.compose(ComposeRequest(quote = post)) } }
+                PostMenuAction(if (post.bookmarked) "移除书签" else "保存到书签", "bookmark_border_rounded", enabled = canMutate) {
+                    close { model.mutate(post, "bookmark") }
+                }
+                if (post.reposted) PostMenuAction("撤销转推", "repeat", enabled = canMutate) {
+                    close { model.mutate(post, "repost") }
+                }
+                if (homeLayout) PostMenuAction("分享帖子", "share_outlined") {
+                    close { NativeServices.share(context, post.url, "分享帖子") }
+                }
+                if (accountState.accountId == post.author.id) {
+                    FlutterDivider()
+                    PostMenuAction("删除帖子", "delete_outline", enabled = canMutate, danger = true) { close { delete = true } }
+                }
             }
         }
     }
