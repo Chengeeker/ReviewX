@@ -261,9 +261,16 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                     }
                     Box(Modifier.fillMaxWidth().height(3.dp).background(if(selected)scheme.primary else Color.Transparent))
                 }
-                DropdownMenu(menu,{menu=false}) {(if(i==0)listOf("UserTweets" to "推文","UserHighlightsTweets" to "亮点")else listOf("UserPhotoTimeline" to "照片","UserVideoTimeline" to "视频")).forEach {(op,label)->
-                    DropdownMenuItem(text={Text(label)},leadingIcon={if(op==if(i==0)tweetMode else mediaMode)Glyph("check",size=24)else Spacer(Modifier.size(24.dp))},onClick={menu=false;model.replaceFeed(screen.feed.copy(kind=op))})
-                }}
+                if (i == 0 || i == 3) {
+                    val shape = RoundedCornerShape(12.dp)
+                    PostDropdownMenu(menu, { menu = false }, timelineMenuGlass(shape), shape) {
+                        val choices = if (i == 0) listOf("UserTweets" to "推文", "UserHighlightsTweets" to "亮点")
+                            else listOf("UserPhotoTimeline" to "照片", "UserVideoTimeline" to "视频")
+                        choices.forEach { (op, label) ->
+                            DropdownMenuItem(text={Text(label)},leadingIcon={if(op==if(i==0)tweetMode else mediaMode)Glyph("check",size=24)else Spacer(Modifier.size(24.dp))},onClick={menu=false;model.replaceFeed(screen.feed.copy(kind=op))})
+                        }
+                    }
+                }
             }
         }}
         HorizontalDivider(color=scheme.outlineVariant)

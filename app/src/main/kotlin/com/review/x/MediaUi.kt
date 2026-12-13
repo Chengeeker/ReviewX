@@ -550,10 +550,18 @@ fun preferredVideo(media:Media,quality:String):VideoVariant? {
 
     }
     if(delete)FlutterAlertDialog(onDismissRequest={delete=false},title={Text("删除帖子？")},text={Text("删除后无法恢复。")},confirmButton={FlutterTextButton(onClick={delete=false;request.post?.let {model.mutate(it,"delete")};onBack()}){Text("删除",color=Color.Red)}},dismissButton={FlutterTextButton(onClick={delete=false}){Text("取消")}})
-    if(menu!=null)FlutterBottomSheet(onDismissRequest={menu=null},shape=RoundedCornerShape(topStart=if(menu=="comments")28.dp else 16.dp,topEnd=if(menu=="comments")28.dp else 16.dp),containerColor=if(menu=="comments")Color.Unspecified else Color(0xFF212121),contentColor=if(menu=="comments")MaterialTheme.colorScheme.onSurface else Color.White){Column(Modifier.heightIn(max=LocalConfiguration.current.screenHeightDp.dp*.8f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical=if(menu=="comments")0.dp else 16.dp)) {when(menu){
+    if (menu == "comments") {
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        PostMenuSheet({ menu = null }, timelineMenuGlass(shape), shape) {
+            Column(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .8f)
+                .verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                SettingRow("查看评论",icon="forum_outlined",onClick={menu=null;onBack();request.post?.let(model::openPost)},trailing={})
+                SettingRow("发表评论",icon="edit_outlined",onClick={menu=null;onBack();request.post?.let{actions.compose(ComposeRequest(reply=it))}},trailing={})
+            }
+        }
+    } else if(menu!=null)FlutterBottomSheet(onDismissRequest={menu=null},shape=RoundedCornerShape(topStart=16.dp,topEnd=16.dp),containerColor=Color(0xFF212121),contentColor=Color.White){Column(Modifier.heightIn(max=LocalConfiguration.current.screenHeightDp.dp*.8f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical=16.dp)) {when(menu){
         "speed"->{Text("播放倍速",Modifier.padding(horizontal=20.dp,vertical=8.dp),color=Color.White.copy(alpha=.7f),fontSize=13.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);listOf(3f,2f,1.5f,1.25f,1f,.75f,.5f).forEach{value->VideoMenuRow("${value}X",speed==value){speed=value;menu=null;onMessage("已切换至 ${value}X 倍速")}}}
         "quality"->{Text("清晰度选择",Modifier.padding(horizontal=20.dp,vertical=8.dp),color=Color.White.copy(alpha=.7f),fontSize=13.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);media.variants.forEach{variant->VideoMenuRow(videoHeight(variant.url).let{if(it>0)"${it}p"else "${variant.bitrate/1000} kbps"},selected==variant){menu=null;if(selected!=variant){selected=variant;onMessage("已切换至 ${videoHeight(variant.url).let{if(it>0)"${it}p"else "${variant.bitrate/1000} kbps"}}")}}}}
-        "comments"->{SettingRow("查看评论",icon="forum_outlined",onClick={menu=null;onBack();request.post?.let(model::openPost)},trailing={});SettingRow("发表评论",icon="edit_outlined",onClick={menu=null;onBack();request.post?.let{actions.compose(ComposeRequest(reply=it))}},trailing={})}
     }}}
 
 }

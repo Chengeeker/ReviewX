@@ -145,4 +145,29 @@ class PostMenuGlassTest {
         }
         assertEquals(3, taps)
     }
+
+    @Test fun profileFilterOffersHighlightsAndVideoWithoutFloatingNavigation() {
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
+        val settings = org.json.JSONObject().put("floating_nav", false).put("use_liquid_glass_effect", true)
+        var media by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                val page = rememberBackdrop()
+                CompositionLocalProvider(LocalBackdrop provides page, LocalSettings provides settings) {
+                    Box(Modifier.fillMaxSize().recordBackdrop(page, notify = false)) {
+                        key(media) {
+                            ProfileTabs(ReaderScreen(Feed(if (media) "UserPhotoTimeline" else "UserTweets")), model)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("推文").performClick()
+        compose.onNodeWithText("亮点").assertIsDisplayed()
+        compose.runOnIdle { media = true }
+        compose.onNodeWithText("亮点").assertDoesNotExist()
+        compose.onNodeWithText("照片").performScrollTo().performClick()
+        compose.onNodeWithText("视频").assertIsDisplayed()
+    }
 }
