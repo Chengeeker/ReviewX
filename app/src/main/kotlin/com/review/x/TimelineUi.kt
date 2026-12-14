@@ -217,12 +217,13 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
 @Composable fun ProfileHeader(user:User,state:ReaderState,model:ReaderViewModel) {
     var bannerBounds by remember(user.id){mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)};var avatarImageBounds by remember(user.id){mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)}
     var bannerImage by remember(user.id){mutableStateOf<ImageBitmap?>(null)};var avatarImage by remember(user.id){mutableStateOf<ImageBitmap?>(null)}
+    val galleryPage = LocalBackdrop.current
     val bannerScope=remember(user.id){Any()};val avatarScope=remember(user.id){Any()}
     val actions=LocalActions.current;val showBanner=LocalReading.current.optBoolean("showBanner",true);val context=LocalContext.current
     Column {
         Box(Modifier.fillMaxWidth().height((if(showBanner)178 else 96).dp)) {
-            if(showBanner) Box(Modifier.fillMaxWidth().height(120.dp).onGloballyPositioned {bannerBounds=it}.background(MaterialTheme.colorScheme.surfaceContainerHighest).hideGallerySource(bannerScope,0).hapticClickable(enabled=safeMediaUrl(user.banner)) {actions.gallery(GalleryRequest(listOf(Media(user.banner,"背景图",false)),0,user.handle,sourceAnchor={bannerBounds?.galleryAnchor()},sourceRadius=0f,sourceScope=bannerScope,sourceImage=bannerImage))}) {if(safeMediaUrl(user.banner))NetworkImage(user.banner,"背景图",Modifier.fillMaxSize(),onImageReady={bannerImage=it})}
-            Box(Modifier.padding(start=16.dp,top=if(showBanner)82.dp else 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(4.dp)) {Box(Modifier.fillMaxSize().onGloballyPositioned {avatarImageBounds=it}.hideGallerySource(avatarScope,0)){Avatar(user,80,onImageReady={avatarImage=it},onClick={if(safeMediaUrl(user.avatar))actions.gallery(GalleryRequest(listOf(Media(user.avatar.replace("_bigger.","."),user.name,false)),0,user.handle,sourceAnchor={avatarImageBounds?.galleryAnchor()},sourceRadius=40f,sourceScope=avatarScope,sourceImage=avatarImage))})}}
+            if(showBanner) Box(Modifier.fillMaxWidth().height(120.dp).onGloballyPositioned {bannerBounds=it}.background(MaterialTheme.colorScheme.surfaceContainerHighest).hideGallerySource(bannerScope,0).hapticClickable(enabled=safeMediaUrl(user.banner)) {actions.gallery(GalleryRequest(listOf(Media(user.banner,"背景图",false)),0,user.handle,sourceAnchor={bannerBounds?.galleryAnchor(galleryPage)},sourceRadius=0f,sourceScope=bannerScope,sourceImage=bannerImage))}) {if(safeMediaUrl(user.banner))NetworkImage(user.banner,"背景图",Modifier.fillMaxSize(),onImageReady={bannerImage=it})}
+            Box(Modifier.padding(start=16.dp,top=if(showBanner)82.dp else 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(4.dp)) {Box(Modifier.fillMaxSize().onGloballyPositioned {avatarImageBounds=it}.hideGallerySource(avatarScope,0)){Avatar(user,80,onImageReady={avatarImage=it},onClick={if(safeMediaUrl(user.avatar))actions.gallery(GalleryRequest(listOf(Media(user.avatar.replace("_bigger.","."),user.name,false)),0,user.handle,sourceAnchor={avatarImageBounds?.galleryAnchor(galleryPage)},sourceRadius=40f,sourceScope=avatarScope,sourceImage=avatarImage))})}}
             Box(Modifier.align(Alignment.BottomEnd).padding(end=16.dp,bottom=8.dp)) {
                 if(user.id==state.accountId) FlutterOutlinedButton(onClick={NativeServices.share(context,"https://x.com/${user.handle}","分享个人主页")}) {Glyph("share_outlined",size=18);Spacer(Modifier.width(8.dp));Text("分享")}
                 else FilledTonalButton(onClick={model.follow(user)},enabled=!model.blocked("user:${user.id}")) {Text(if("user:${user.id}" in state.pending)"提交中…" else if(user.isFollowing)"取消关注" else if(user.followRequested)"已请求关注" else if(user.protected)"请求关注" else "关注")}
@@ -564,6 +565,7 @@ fun postTime(raw:String,settings:org.json.JSONObject):String {
 }
 @Composable fun MediaGrid(post:Post,detail:Boolean=false,previewMedia:Painter?=null) {
     var revealed by rememberSaveable(post.id) {mutableStateOf(false)};val settings=LocalReading.current;val actions=LocalActions.current
+    val galleryPage = LocalBackdrop.current
     val galleryScope=remember(post.id){Any()}
     if(post.sensitive && !revealed && !settings.optBoolean("showSensitive")) {FlutterOutlinedButton(onClick={revealed=true}){Glyph("visibility_outlined",size=18);Spacer(Modifier.width(8.dp));Text("显示 X 标记为敏感的媒体")};return}
     val media=post.media.take(mediaGridVisibleCount(post.media.size,detail));val columns=mediaGridColumns(media.size);val spacing=if(settings.optBoolean("largeImages",true))7.dp else 5.dp;val radius=settings.optDouble("imageRadius",16.0).dp;val screenHeight=LocalConfiguration.current.screenHeightDp.dp
@@ -585,7 +587,7 @@ fun postTime(raw:String,settings:org.json.JSONObject):String {
                 .hideGallerySource(galleryScope, index)
                 .hapticClickable {
                     actions.gallery(GalleryRequest(post.media, index, post.author.handle, post,
-                        sourceAnchor = { bounds[it]?.galleryAnchor() }, sourceRadius = if (columns == 1) radius.value else 12f,
+                        sourceAnchor = { bounds[it]?.galleryAnchor(galleryPage) }, sourceRadius = if (columns == 1) radius.value else 12f,
                         sourceScope = galleryScope, sourceImage = sourceImage, previewImage = { previews[it] }))
                 }
             ) {

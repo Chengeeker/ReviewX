@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.*
 import androidx.core.view.WindowCompat
 import kotlin.math.ceil
@@ -86,8 +87,10 @@ internal fun ReaderPageLayout(
 internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val base = LocalChrome.current.appBar
     val backdrop = LocalBackdrop.current
+    // Observe the placed bar inside readingSlide, including any tabs and session banner.
+    val header = modifier.onPlaced { backdrop?.galleryHeader = it }.fillMaxWidth()
     if (!frosted) {
-        Column(modifier.fillMaxWidth(), content = content)
+        Column(header, content = content)
         return
     }
     val settings = LocalSettings.current
@@ -95,11 +98,11 @@ internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, cont
     val glass = readingHeaderGlass(backdrop?.layer, { backdrop?.origin ?: androidx.compose.ui.geometry.Offset.Zero },
         base, enabled, settings.optBoolean("translucentNavigationGlass"))
     if (glass != null) {
-        Column(modifier.fillMaxWidth().then(glass), content = content)
+        Column(header.then(glass), content = content)
         return
     }
     val blur = if (enabled) currentGlass()?.blur ?: 20f else 20f
-    Box(modifier.fillMaxWidth().clipToBounds()) {
+    Box(header.clipToBounds()) {
         if (backdrop != null) {
             if (Build.VERSION.SDK_INT >= 31) {
                 FrostedHeaderBackdrop(backdrop, base.copy(alpha = .45f), Modifier.matchParentSize(), blur)

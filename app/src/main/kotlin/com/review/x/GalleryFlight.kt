@@ -29,19 +29,47 @@ import kotlin.math.min
 
 data class GalleryPlane(val bitmap: ImageBitmap, val rect: Rect, val viewport: Rect)
 
-data class GalleryAnchor(val bounds: Rect, val visibleBounds: Rect) {
-    internal fun inOverlay(originOnScreen: Offset): GalleryAnchor = GalleryAnchor(
-        bounds.translate(-originOnScreen), visibleBounds.translate(-originOnScreen),
+data class GalleryAnchor(val bounds: Rect, val visibleBounds: Rect, internal val obscured: Float = 0f) {
+    internal val retainedHeight: Float get() = if (obscured > 0f) visibleBounds.top - bounds.top else 0f
+
+    internal fun inOverlay(originOnScreen: Offset): GalleryAnchor = copy(
+        bounds = bounds.translate(-originOnScreen), visibleBounds = visibleBounds.translate(-originOnScreen),
     )
+
+    internal fun clipTo(destination: Rect, fraction: Float): Rect {
+        val clip = lerpRect(visibleBounds, destination, fraction)
+        if (obscured == 0f) return clip
+        // Keep the source half of the flight below the bar, regardless of direction.
+        val imageTop = clip.top - obscured * (1f - fraction)
+        val t = (fraction * 2f - 1f).coerceIn(0f, 1f)
+        val edge = visibleBounds.top + minOf(0f, destination.top - visibleBounds.top) * t * t * (3f - 2f * t)
+        return Rect(clip.left, maxOf(imageTop, edge).coerceAtMost(clip.bottom), clip.right, clip.bottom)
+    }
 }
 
-internal fun LayoutCoordinates.galleryAnchor(): GalleryAnchor? {
+internal fun galleryAnchor(bounds: Rect, visible: Rect, header: Rect?): GalleryAnchor? {
+    if (bounds.isEmpty || visible.isEmpty) return null
+    if (header == null || header.isEmpty || header.top > visible.top || header.bottom <= visible.top ||
+        header.left >= visible.right || header.right <= visible.left
+    ) return GalleryAnchor(bounds, visible)
+    if (header.bottom >= visible.bottom) return null
+    return GalleryAnchor(bounds, Rect(visible.left, header.bottom, visible.right, visible.bottom),
+        header.bottom - visible.top)
+}
+
+private fun LayoutCoordinates.visibleOnScreen(): Rect? {
+    if (!isAttached) return null
+    val screen = positionOnScreen().takeIf { it.isSpecified } ?: return null
+    return boundsInWindow().translate(screen - positionInWindow())
+}
+
+internal fun LayoutCoordinates.galleryAnchor(page: Backdrop?): GalleryAnchor? {
     if (!isAttached) return null
     val screen = positionOnScreen()
     if (!screen.isSpecified) return null
     val visible = boundsInWindow().translate(screen - positionInWindow())
-    if (visible.width <= 0f || visible.height <= 0f) return null
-    return GalleryAnchor(Rect(screen, Size(size.width.toFloat(), size.height.toFloat())), visible)
+    val bounds = Rect(screen, Size(size.width.toFloat(), size.height.toFloat()))
+    return galleryAnchor(bounds, visible, page?.galleryHeader?.visibleOnScreen())
 }
 
 class GalleryFlightState(
@@ -51,6 +79,7 @@ class GalleryFlightState(
 ) {
     var index by mutableIntStateOf(initialIndex)
     var active by mutableStateOf(false)
+    internal var retainedHeight by mutableFloatStateOf(0f)
 }
 
 internal val LocalGalleryFlight = staticCompositionLocalOf<GalleryFlightState?> { null }
@@ -59,7 +88,13 @@ internal val LocalGalleryFlight = staticCompositionLocalOf<GalleryFlightState?> 
 internal fun Modifier.hideGallerySource(scope: Any, index: Int): Modifier {
     val flight = LocalGalleryFlight.current ?: return this
     if (flight.sourceScope !== scope || flight.index != index) return this
-    return drawWithContent { if (!flight.active) drawContent() }
+    return drawWithContent {
+        if (!flight.active) drawContent()
+        else if (flight.retainedHeight > 0f) {
+            // Leave the covered strip available to the live glass backdrop.
+            clipRect(bottom = flight.retainedHeight.coerceAtMost(size.height)) { this@drawWithContent.drawContent() }
+        }
+    }
 }
 
 internal fun galleryImagePlane(bounds: Rect, image: Size, crop: Boolean): Rect {
@@ -98,7 +133,7 @@ internal fun galleryGeometry(
     val sourceImage = galleryImagePlane(source.bounds, image, crop = covers)
     return FlightGeometry(
         lerpRect(source.bounds, fullClip, fraction),
-        lerpRect(source.visibleBounds, fullClip, fraction),
+        source.clipTo(fullClip, fraction),
         lerpRect(sourceImage, fullImage, fraction),
     )
 }

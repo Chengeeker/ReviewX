@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
 class Backdrop(val layer:GraphicsLayer) {
+    internal var galleryHeader: LayoutCoordinates? = null
     var coordinates: LayoutCoordinates? = null
     var origin=Offset.Zero
     var captureInset=0

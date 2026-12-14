@@ -130,7 +130,9 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
         return anchor()?.takeIf { origin.isSpecified }?.inOverlay(origin)
     }
     fun hideSource() {
-        request.flight.active = request.flight.sourceScope != null && anchor() != null && image() != null
+        val target = anchor()
+        request.flight.retainedHeight = target?.retainedHeight ?: 0f
+        request.flight.active = request.flight.sourceScope != null && target != null && image() != null
     }
     fun finishOpening() {
         returning = false
@@ -179,7 +181,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             flight.animateTo(0f, tween(duration, easing = LinearEasing))
             val needsHandoff = request.flight.active
             request.flight.active = false
-            // Keep the endpoint in the dialog while the source thumbnail is revealed.
+            // Retain the dialog for any retap, but let the restored thumbnail own the endpoint.
             if (needsHandoff) withFrameNanos {}
             // A pointer stream that started in this window cannot finish on the thumbnail below it.
             pendingRetap?.await()
@@ -272,7 +274,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                     }
                 },pageIndex=index,pagePlanes=pagePlanes,preview=request.previewImage?.invoke(index) ?: request.sourceImage?.takeIf { index == request.index })
             }
-            if (drawFlight) GalleryFlight(
+            if (drawFlight && (!closing || flight.value > 0f || request.flight.active)) GalleryFlight(
                 source, bitmap, flight.value, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
                 request.sourceRadius, request.sourceCovers, returning, closingPlane,
             )
