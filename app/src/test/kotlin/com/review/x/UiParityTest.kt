@@ -258,17 +258,18 @@ class UiParityTest {
     @Test fun pullRefreshMovesContentAndShowsProgressBelowHeader() {
         activity.setup()
         var refreshing by mutableStateOf(false)
+        var failed by mutableStateOf(false)
         var requests = 0
         val header = 96.dp
         compose.setContent {
             ReviewTheme(JSONObject()) {
                 CompositionLocalProvider(LocalHeaderInset provides header) {
-                    TimelinePullRefresh(refreshing, enabled = true, onRefresh = {
+                    TimelinePullRefresh(refreshing, enabled = true, failed = failed, onRefresh = {
                         requests++
                         refreshing = true
-                    }) { stretch ->
+                    }) { motion ->
                         androidx.compose.foundation.lazy.LazyColumn(
-                            Modifier.fillMaxSize().then(stretch),
+                            Modifier.fillMaxSize().then(motion),
                             contentPadding = PaddingValues(top = header),
                         ) { item { Text("现有帖子", Modifier.padding(24.dp)) } }
                     }
@@ -277,12 +278,14 @@ class UiParityTest {
         }
         val post = compose.onNodeWithText("现有帖子")
         val top = post.fetchSemanticsNode().boundsInRoot.top
+        val rowHeight = post.fetchSemanticsNode().boundsInRoot.height
         val surface = compose.onRoot()
         surface.performTouchInput {
             down(center)
             moveBy(Offset(0f, 80f))
         }
         Assert.assertTrue(post.fetchSemanticsNode().boundsInRoot.top > top)
+        Assert.assertEquals(rowHeight, post.fetchSemanticsNode().boundsInRoot.height, 1f)
         surface.performTouchInput { up() }
         compose.runOnIdle { Assert.assertEquals(0, requests) }
         Assert.assertEquals(top, post.fetchSemanticsNode().boundsInRoot.top, 1f)
@@ -290,15 +293,54 @@ class UiParityTest {
         surface.performTouchInput {
             down(center)
             moveBy(Offset(0f, 400f))
-            up()
         }
+        compose.onNodeWithText("释放立即刷新").assertIsDisplayed()
+        surface.performTouchInput { up() }
         compose.runOnIdle { Assert.assertEquals(1, requests) }
         val indicator = compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo))
         indicator.assertIsDisplayed()
         Assert.assertTrue(indicator.getUnclippedBoundsInRoot().top >= header)
-        compose.runOnIdle { refreshing = false }
+        compose.onNodeWithText("正在刷新...").assertIsDisplayed()
+        compose.runOnIdle { failed = true; refreshing = false }
+        compose.onNodeWithText("刷新失败").assertIsDisplayed()
+        compose.onNodeWithText("刷新成功").assertDoesNotExist()
+        compose.onNodeWithText("最后更新于", substring = true).assertDoesNotExist()
+        Assert.assertTrue(post.fetchSemanticsNode().boundsInRoot.top > top)
+        compose.mainClock.advanceTimeBy(1800)
         Assert.assertEquals(top, post.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.onNodeWithText("刷新失败").assertDoesNotExist()
         indicator.assertIsNotDisplayed()
+    }
+    @Test fun pullRefreshInactivePagerCannotStartOrKeepARequestHeader() {
+        activity.setup()
+        var active by mutableStateOf(false)
+        var refreshing by mutableStateOf(false)
+        var requests = 0
+        compose.setContent {
+            ReviewTheme(JSONObject()) {
+                TimelinePullRefresh(refreshing, enabled = true, active = active, onRefresh = {
+                    requests++
+                    refreshing = true
+                }) { motion ->
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().then(motion)) {
+                        item { Text("已收藏帖子", Modifier.padding(24.dp)) }
+                    }
+                }
+            }
+        }
+        val post = compose.onNodeWithText("已收藏帖子")
+        val top = post.fetchSemanticsNode().boundsInRoot.top
+        compose.onRoot().performTouchInput { swipeDown() }
+        compose.runOnIdle { Assert.assertEquals(0, requests); active = true }
+        compose.onRoot().performTouchInput { swipeDown() }
+        compose.onNodeWithText("正在刷新...").assertIsDisplayed()
+        compose.runOnIdle { Assert.assertEquals(1, requests); active = false }
+        compose.onNodeWithText("正在刷新...").assertDoesNotExist()
+        Assert.assertEquals(top, post.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.runOnIdle { refreshing = false }
+        compose.waitForIdle()
+        compose.runOnIdle { active = true }
+        compose.onNodeWithText("刷新成功").assertDoesNotExist()
     }
     @Test fun homeRefreshFollowsDragAndShowsResultBelowHeader() {
         activity.setup()

@@ -8,25 +8,17 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.pullToRefresh
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -102,29 +94,15 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
         if(user!=null && safeMediaUrl(user.avatar)) NetworkImage(user.avatar,user.name,Modifier.fillMaxSize(),onImageReady=onImageReady) else Glyph("person",size=if(size==80)40 else 24)
     }
 }
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TimelinePullRefresh(
     refreshing: Boolean,
     enabled: Boolean,
     onRefresh: () -> Unit,
+    failed: Boolean = false,
+    active: Boolean = true,
     content: @Composable (Modifier) -> Unit,
 ) {
-    val pull = rememberPullToRefreshState()
-    val header = LocalHeaderInset.current
-    val stretch by animateFloatAsState(if (refreshing) 0f else 1f, tween(150), label = "refresh stretch")
-    Box(Modifier.fillMaxSize().clipToBounds().pullToRefresh(refreshing, pull, enabled = enabled, onRefresh = onRefresh)) {
-        content(Modifier.graphicsLayer {
-            transformOrigin = TransformOrigin(.5f, 0f)
-            scaleY = 1f + .025f * pull.distanceFraction.coerceIn(0f, 1.5f) * stretch
-        })
-        PullToRefreshDefaults.Indicator(
-            state = pull,
-            isRefreshing = refreshing,
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = header),
-            containerColor = MaterialTheme.colorScheme.surface,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
+    HomeTimelineRefresh(refreshing, failed, active, enabled, onRefresh, content)
 }
 
 @Composable fun TimelineScreen(model:ReaderViewModel,state:ReaderState,list:LazyListState,bottom:Int,active:Boolean=true) {
@@ -149,7 +127,8 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
         }
     }
     val refreshing = screen.busy && screen.pullRefreshing
-    val refreshEnabled = active && (!screen.busy || refreshing)
+    val privateLikes = screen.feed.kind == "Likes" && screen.profile != null && screen.profile.id != state.accountId
+    val refreshEnabled = active && screen.feed.kind in ReaderViewModel.apiFeeds && !privateLikes && (!screen.busy || refreshing)
     val onRefresh = { model.load(fromPull = true) }
     key(screen.key) {
     val content: @Composable (Modifier) -> Unit = { motion ->
@@ -199,11 +178,9 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.load(screen.loaded&&screen.canLoadMore)}}
         }
     }
-    if (homeFeed) {
-        HomeTimelineRefresh(refreshing, screen.error != null, active, refreshEnabled, onRefresh, content)
-    } else {
-        TimelinePullRefresh(refreshing, refreshEnabled, onRefresh, content)
-    }
+    TimelinePullRefresh(refreshing, refreshEnabled, onRefresh,
+        failed = screen.error != null || screen.auxiliaryError != null || screen.profileError,
+        active = active, content = content)
     }
 }
 @Composable fun UserRow(user:User,state:ReaderState,model:ReaderViewModel) {

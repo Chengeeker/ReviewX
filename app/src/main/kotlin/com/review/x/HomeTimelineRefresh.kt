@@ -64,18 +64,18 @@ internal fun HomeTimelineRefresh(
     val pulling by remember(pull) { derivedStateOf { pull.distanceFraction > 0f } }
     val rotation by animateFloatAsState(if (armed) -180f else 0f, tween(200), label = "refresh arrow")
     Box(Modifier.fillMaxSize().clipToBounds().pullToRefresh(
-        active && (refreshing || result != null), pull, enabled = enabled,
+        active && (refreshing || wasRefreshing || result != null), pull, enabled = active && enabled,
         threshold = threshold, onRefresh = hapticClick(onRefresh),
     )) {
         content(Modifier.graphicsLayer { translationY = if (active) pull.distanceFraction * height else 0f })
-        if (active && (pulling || refreshing || result != null)) {
+        if (active && (pulling || refreshing || wasRefreshing || result != null)) {
             Box(Modifier.fillMaxWidth().padding(top = header).height(threshold).graphicsLayer {
                 translationY = (pull.distanceFraction * height - height).coerceAtMost(0f) / 2f
                 alpha = pull.distanceFraction.coerceIn(0f, 1f)
             }, contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                        AnimatedContent(if (refreshing) "loading" else result ?: "arrow", transitionSpec = {
+                        AnimatedContent(if (refreshing || wasRefreshing) "loading" else result ?: "arrow", transitionSpec = {
                             (fadeIn(tween(300)) + scaleIn(tween(300)))
                                 .togetherWith(fadeOut(tween(200)) + scaleOut(tween(200)))
                         }, contentAlignment = Alignment.Center, label = "refresh state") { phase ->
@@ -90,11 +90,10 @@ internal fun HomeTimelineRefresh(
                     }
                     Spacer(Modifier.width(16.dp))
                     Column {
-                        Text(if (refreshing) "正在刷新..." else result ?: if (armed) "释放立即刷新" else "下拉刷新",
+                        Text(if (refreshing || wasRefreshing) "正在刷新..." else result ?: if (armed) "释放立即刷新" else "下拉刷新",
                             style = MaterialTheme.typography.titleMedium)
-                        updated?.let {
-                            Text("最后更新于 $it", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
-                        }
+                        Text(updated?.let { "最后更新于 $it" } ?: "暂无刷新记录",
+                            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
