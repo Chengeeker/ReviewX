@@ -1,5 +1,6 @@
 package com.review.x
 
+import dev.chengeeker.glass.currentGlass
 import android.os.Build
 import android.view.Window
 import androidx.compose.foundation.background
@@ -90,19 +91,21 @@ internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, cont
         return
     }
     val settings = LocalSettings.current
+    val enabled = settings.optBoolean("use_liquid_glass_effect")
     val glass = readingHeaderGlass(backdrop?.layer, { backdrop?.origin ?: androidx.compose.ui.geometry.Offset.Zero },
-        base, settings.optBoolean("use_liquid_glass_effect"), settings.optBoolean("translucentNavigationGlass"))
+        base, enabled, settings.optBoolean("translucentNavigationGlass"))
     if (glass != null) {
         Column(modifier.fillMaxWidth().then(glass), content = content)
         return
     }
+    val blur = if (enabled) currentGlass()?.blur ?: 20f else 20f
     Box(modifier.fillMaxWidth().clipToBounds()) {
         if (backdrop != null) {
             if (Build.VERSION.SDK_INT >= 31) {
-                FrostedHeaderBackdrop(backdrop, base.copy(alpha = .45f), Modifier.matchParentSize())
+                FrostedHeaderBackdrop(backdrop, base.copy(alpha = .45f), Modifier.matchParentSize(), blur)
             } else {
                 GlassSurface(
-                    GlassStyle(Color.Transparent, blur = 20f, frosted = true),
+                    GlassStyle(Color.Transparent, blur = blur, frosted = true),
                     Modifier.matchParentSize(),
                 )
             }
@@ -118,14 +121,14 @@ internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, cont
 
 // RedNote FrostedDiscovery's clipped GPU blur, adapted to the measured ReviewX toolbar.
 @Composable
-private fun FrostedHeaderBackdrop(backdrop: Backdrop, tint: Color, modifier: Modifier) {
+private fun FrostedHeaderBackdrop(backdrop: Backdrop, tint: Color, modifier: Modifier, blurDp: Float) {
     val blur = rememberGraphicsLayer()
     val scene = LocalChrome.current.background
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(modifier.onGloballyPositioned { coordinates = it }.drawWithCache {
-        val sigma = 20.dp.toPx()
+        val sigma = blurDp.dp.toPx()
         val radius = ((sigma - .5f) / .57735f).coerceAtLeast(.01f)
-        blur.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+        blur.renderEffect = if (sigma > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
         val sampleSize = IntSize(size.width.toInt(), ceil(size.height + 3 * sigma).toInt())
         val headerSize = size
         onDrawBehind {

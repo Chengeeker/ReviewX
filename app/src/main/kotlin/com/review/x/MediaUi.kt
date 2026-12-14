@@ -1,5 +1,7 @@
 package com.review.x
 
+import dev.chengeeker.glass.controlLens
+import dev.chengeeker.glass.currentGlass
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -318,7 +320,18 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
         val geometry=galleryButtonStretch(x,y)
         scaleX=stretch*geometry[0];scaleY=stretch*geometry[1];transformOrigin=TransformOrigin(geometry[2],geometry[3]);translationX=dragX*.15f;translationY=dragY*.15f
     },contentAlignment=Alignment.Center) {
-        if(glass)GlassSurface(GlassStyle(Color(0x66000000),thickness=32f,refractiveIndex=1.24f,chromatic=.025f,radius=100f),Modifier.size(48.dp))
+        val custom = currentGlass()
+        val backdrop = LocalBackdrop.current
+        if (custom != null && backdrop != null) {
+            val page = remember(backdrop) {
+                NavigationBackdrop(backdrop.layer, {
+                    val origin = backdrop.coordinates?.takeIf { it.isAttached }?.positionInRoot() ?: backdrop.origin
+                    val inset = backdrop.captureInset.toFloat()
+                    origin - Offset(inset, inset)
+                }, Color.Black)
+            }
+            Box(Modifier.size(48.dp).controlLens(custom, page, Color(0x66000000)))
+        } else GlassSurface(GlassStyle(Color(0x66000000),thickness=32f,refractiveIndex=1.24f,chromatic=.025f,radius=100f),Modifier.size(48.dp))
 
         IconButton(onClick=hapticClick(onClick, HapticFeedbackType.KeyboardTap),interactionSource=interactions,modifier=Modifier.fillMaxSize()){Glyph(icon,title,size=22,color=Color.White)}
     }

@@ -1,5 +1,7 @@
 package com.review.x
 
+import dev.chengeeker.glass.currentGlass
+import dev.chengeeker.glass.customOptics
 import android.graphics.RenderEffect
 import android.os.Build
 import androidx.compose.animation.core.animate
@@ -84,13 +86,15 @@ internal fun readingHeaderGlass(
     layer: GraphicsLayer?, origin: () -> Offset, color: Color, enabled: Boolean, translucent: Boolean,
 ): Modifier? {
     if (!enabled || layer == null || Build.VERSION.SDK_INT < 33) return null
+    val custom = currentGlass()
     val source = remember(layer, color) { NavigationBackdrop(layer, origin, color) }
     val tint = (if (LocalDarkTheme.current) color else Color.White)
-        .copy(alpha = if (translucent) .70f else .92f)
+        .copy(alpha = if (custom != null || translucent) .70f else .92f)
     return Modifier.drawBackdrop(
         backdrop = source,
         shape = { RoundedCornerShape(0.dp) },
         effects = {
+            if (custom != null) return@drawBackdrop customOptics(custom, header = true)
             blur((if (translucent) 6.dp else 2.dp).toPx())
             val edge = minOf(24.dp.toPx(), size.height / 2f)
             if (edge > 0f) {
