@@ -153,7 +153,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
     val onRefresh = { model.load(fromPull = true) }
     key(screen.key) {
     val content: @Composable (Modifier) -> Unit = { motion ->
-        LazyColumn(state=list,contentPadding=PaddingValues(top=LocalHeaderInset.current,bottom=bottom.dp),modifier=Modifier.fillMaxSize().then(motion)) {
+        LazyColumn(state=list,contentPadding=PaddingValues(top=LocalHeaderInset.current,bottom=bottom.dp),modifier=Modifier.fillMaxSize().then(motion).smoothFeedTail(list)) {
             if (!refreshing && (screen.busy || screen.error != null || screen.auxiliaryError != null))
                 item(key="request-status"){RequestStatus(screen.busy,screen.error?:screen.auxiliaryError){model.load()}}
             if(screen.feed.kind=="NotificationsTimeline")item{if(screen.readUncertain)FlutterListItem(headlineContent={},supportingContent={Text("已读结果待核对，请在 X 查看")})else Spacer(Modifier.height(4.dp))}
