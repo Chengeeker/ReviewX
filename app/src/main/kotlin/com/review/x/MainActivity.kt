@@ -101,7 +101,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it);model.message(null) } }
     var clearHistory by remember {mutableStateOf(false)}
     val historyHaptics=LocalHapticFeedback.current
-    val root=state.screens.size==1;val lists=remember(state.accountId) { linkedMapOf<String,LazyListState>() };val list=lists.getOrPut(listKey(state.screen)) { LazyListState() };if(lists.size>32)lists.remove(lists.keys.first())
+    val root=state.screens.size==1;val lists=remember(state.accountId) { linkedMapOf<String,LazyListState>() };val list=lists.getOrPut(listKey(state.screen)) { lucentListState() };if(lists.size>32)lists.remove(lists.keys.first())
     val previousPositions=remember(state.accountId) {mutableMapOf<String,Pair<Int,Int>>()}
     val saved=key(state.accountId){rememberSaveableStateHolder()}
     LaunchedEffect(state.accountId) { gallery = null; composer = null; drawer.close() }
@@ -146,7 +146,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                     val state = if (currentRoute == entryRoute) liveState else entry
                     val root = state.screens.size == 1
                     val profile = state.screen.profile
-                    val list = lists.getOrPut(listKey(state.screen)) { LazyListState() }
+                    val list = lists.getOrPut(listKey(state.screen)) { lucentListState() }
                     val homeReading = root && state.rootTab == 0 && state.loggedIn
                     val detailReading = state.screen.feed.kind in setOf("Article", "TweetDetail")
                     val bars = rememberReadingBars(state.screen.key to state.homeTab, state.settings.optBoolean("feed_immersion", false) && (homeReading || detailReading))
@@ -188,7 +188,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                     ).background(LocalChrome.current.background).readingScroll(bars)) {
                                         val screenBody: @Composable (ReaderState) -> Unit = { page ->
                                             val active = page.screen.key == liveState.screen.key && page.rootTab == liveState.rootTab
-                                            val pageList = lists.getOrPut(listKey(page.screen)) { LazyListState() }
+                                            val pageList = lists.getOrPut(listKey(page.screen)) { lucentListState() }
                                             val pageInset = if (root && page.rootTab == 2 && !page.expired) statusInset else topInset
                                             var retainedInset by remember { mutableStateOf(pageInset) }
                                             if (page.rootTab == state.rootTab) SideEffect { retainedInset = pageInset }
@@ -403,7 +403,7 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
     LaunchedEffect(pager){snapshotFlow {pager.settledPage to pager.isScrollInProgress}.collect {(page,moving)->if(!moving&&dragging){dragging=false;if(currentlyActive)model.selectHome(page)}}}
     HorizontalPager(pager,Modifier.fillMaxSize(),beyondViewportPageCount=1) {index->
         val screen=if(index==state.homeTab)state.screen else model.cachedHome(index)
-        TimelineScreen(model,state.copy(screens=listOf(screen)),lists.getOrPut(listKey(screen)){LazyListState()},bottom,active=active&&index==state.homeTab)
+        TimelineScreen(model,state.copy(screens=listOf(screen)),lists.getOrPut(listKey(screen)){lucentListState()},bottom,active=active&&index==state.homeTab)
     }
 }
 
@@ -418,6 +418,6 @@ private fun listKey(screen:ReaderScreen)=screen.key+":"+screen.feed.kind+
     LaunchedEffect(pager){snapshotFlow {pager.settledPage to pager.isScrollInProgress}.collect {(page,moving)->if(!moving&&dragging){dragging=false;if(currentActive)model.replaceFeed(state.screen.feed.copy(kind=if(page==0)"Bookmarks"else "Likes",value=state.accountId.orEmpty()))}}}
     HorizontalPager(pager,Modifier.fillMaxSize(),beyondViewportPageCount=1) {page->
         val screen=if(page==index)state.screen else cache[page] ?: ReaderScreen(feed=state.screen.feed.copy(kind=if(page==0)"Bookmarks"else "Likes"),key=state.screen.key)
-        TimelineScreen(model,state.copy(screens=listOf(screen)),lists.getOrPut(listKey(screen)){LazyListState()},24,active=active&&page==index)
+        TimelineScreen(model,state.copy(screens=listOf(screen)),lists.getOrPut(listKey(screen)){lucentListState()},24,active=active&&page==index)
     }
 }
