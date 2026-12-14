@@ -106,7 +106,9 @@ internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, cont
         if (backdrop != null) {
             if (Build.VERSION.SDK_INT >= 31) {
                 FrostedHeaderBackdrop(backdrop, base.copy(alpha = .45f), Modifier.matchParentSize(), blur)
-            } else {
+            } else if (blur > 0f) {
+                // At zero, the content already paints under the tinted header.
+                // Avoid a downsampled copy and its GPU readback on Android 7–11.
                 GlassSurface(
                     GlassStyle(Color.Transparent, blur = blur, frosted = true),
                     Modifier.matchParentSize(),
