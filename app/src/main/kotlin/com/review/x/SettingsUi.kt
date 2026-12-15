@@ -67,7 +67,8 @@ private val settingsCardColor: Color
 }
 @Composable fun SettingsHome(model:ReaderViewModel,state:ReaderState) {
     var about by remember {mutableStateOf(false)}
-    fun open(kind:String,title:String){model.open(Feed(kind,title=title))}
+    val master = LocalOpenDetail.current != null
+    fun open(kind:String,title:String){model.open(Feed(kind,title=title),fromMaster=master)}
     CompositionLocalProvider(LocalCompactSettingsRows provides true) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), overscrollEffect = null).padding(top=LocalHeaderInset.current).padding(start=16.dp,top=20.dp,end=16.dp,bottom=if(!state.settings.optBoolean("floating_nav",true))24.dp else if(state.settings.optBoolean("use_liquid_glass_effect"))76.dp+WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 76.dp+(if(WindowInsets.navigationBars.getBottom(LocalDensity.current)>0)6.dp else 14.dp)+WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),verticalArrangement=Arrangement.spacedBy(32.dp)) {
         Section("偏好与功能") {SettingRow("个性化",icon="palette_outlined",onClick={open("Theme","个性化")});SettingRow("帖子与阅读样式",icon="article_outlined",onClick={open("Reading","帖子与阅读样式")});SettingRow("网络设置",icon="language_outlined",onClick={open("Network","网络设置")});SettingRow("订阅消息提醒",icon="notifications_active_outlined",onClick={open("NotificationSettings","订阅消息提醒")})}

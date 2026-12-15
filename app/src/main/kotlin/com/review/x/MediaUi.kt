@@ -570,7 +570,7 @@ fun preferredVideo(media:Media,quality:String):VideoVariant? {
         PostMenuSheet({ menu = null }, timelineMenuGlass(shape), shape) {
             Column(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .8f)
                 .verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                SettingRow("查看评论",icon="forum_outlined",onClick={menu=null;onBack();request.post?.let(model::openPost)},trailing={})
+                SettingRow("查看评论",icon="forum_outlined",onClick={menu=null;onBack();request.post?.let { model.openPost(it) }},trailing={})
                 SettingRow("发表评论",icon="edit_outlined",onClick={menu=null;onBack();request.post?.let{actions.compose(ComposeRequest(reply=it))}},trailing={})
             }
         }

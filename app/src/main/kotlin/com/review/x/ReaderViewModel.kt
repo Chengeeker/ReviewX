@@ -58,6 +58,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         restore()
     }
     fun restore() {
+        listWork?.cancel()
         work?.cancel(); val epoch=++generation
         mutable.value=mutable.value.copy(authenticating=true,restoring=true,startupError=null,loginError=null)
         work=viewModelScope.launch {
@@ -175,8 +176,56 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         refreshIdentity(onValidated={openUser(it)})
     }
     private fun rootId(feed:Feed)=feed.kind+":"+feed.option
-    private fun rememberRoot() { if(mutable.value.screens.size==1) roots[rootId(mutable.value.screen.feed)]=mutable.value.screen.copy(busy=false) }
+    private var listWork: Job? = null
+
+    private fun rememberRoot() {
+        val first = mutable.value.screens.first()
+        roots[rootId(first.feed)] = first.copy(busy = false, pullRefreshing = false)
+    }
+
+    // Timeline requests are independent of the active detail job. Never let a delayed response
+    // update a different tab, a different account, or a new foreground refresh.
+    fun loadTimeline(key: String, more: Boolean = false, fromPull: Boolean = false) {
+        val state = mutable.value
+        if (state.screen.key == key) {
+            load(more, fromPull)
+            return
+        }
+        val screen = state.screens.first()
+        if (screen.key != key || screen.feed.kind !in setOf("HomeTimeline", "HomeLatestTimeline") ||
+            screen.busy || (more && !screen.canLoadMore)) return
+        val captured = session ?: return
+        val account = accountEpoch
+        listWork?.cancel()
+        fun replace(next: ReaderScreen) {
+            val current = mutable.value
+            if (current.screens.first().key != key || account != accountEpoch || session !== captured) return
+            mutable.value = current.copy(screens = listOf(next) + current.screens.drop(1))
+            rememberRoot()
+        }
+        replace(screen.copy(busy = true, error = null, pullRefreshing = fromPull))
+        listWork = viewModelScope.launch {
+            try {
+                val page = repository.page(captured, screen.feed, if (more) screen.cursor else null,
+                    screen.loaded && !more, screen.posts.map { it.id })
+                ensureActive()
+                if (mutable.value.screens.first().key != key || account != accountEpoch || session !== captured) return@launch
+                val posts = mergePosts(if (more || page.posts.isEmpty()) screen.posts else emptyList(), page.posts)
+                val next = screen.copy(posts = posts.filterNot { isDeleted(it.id) },
+                    cursor = page.cursor?.takeUnless { more && it == screen.cursor }, loaded = true,
+                    busy = false, pullRefreshing = false, error = null, restoredSnapshot = false)
+                replace(next)
+                if (page.posts.isNotEmpty()) cacheHome(captured, next)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                replace(screen.copy(busy = false, pullRefreshing = false, error = safeError(e)))
+            }
+        }
+    }
     fun selectRoot(tab:Int) {
+        listWork?.cancel()
         roots.keys.removeAll{it.startsWith("history:")}
         rememberRoot(); work?.cancel(); generation++
         val feed=when(tab) { 1->Feed("Explore",title="探索",option="true"); 2->Feed("Settings",title="设置"); else->if(mutable.value.homeTab==1) Feed("HomeLatestTimeline",title="正在关注") else Feed() }
@@ -186,6 +235,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     fun cachedHome(tab:Int):ReaderScreen {val feed=if(tab==1)Feed("HomeLatestTimeline",title="正在关注")else Feed();return roots[rootId(feed)] ?: ReaderScreen(feed=feed,key="home-placeholder-$tab")}
     fun selectHome(tab:Int) {
         if(tab==mutable.value.homeTab && mutable.value.rootTab==0)return
+        listWork?.cancel()
         roots.keys.removeAll{it.startsWith("history:")}
         rememberRoot(); work?.cancel(); generation++
         val feed=if(tab==1) Feed("HomeLatestTimeline",title="正在关注") else Feed()
@@ -193,16 +243,21 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         if(!mutable.value.screen.loaded) load()
     }
     fun explore(personalized:Boolean) { open(Feed("Explore",title="探索",option=personalized.toString()),root=true) }
-    fun open(feed:Feed,profile:User?=null,root:Boolean=false,post:Post?=null) {
+    fun open(feed:Feed,profile:User?=null,root:Boolean=false,post:Post?=null,fromMaster:Boolean=false) {
         if(!root && mutable.value.screen.feed==feed) return
         rememberRoot(); work?.cancel(); generation++
         if(root)roots.keys.removeAll{it.startsWith("history:")}
-        val stack=if(root) emptyList() else mutable.value.screens.map { it.copy(busy=false) }
+        val previous = mutable.value.screens
+        val keep = if (root) emptyList() else if (fromMaster) previous.take(1) else previous
+        val stack = keep.mapIndexed { index, page ->
+            if (index == 0 && previous.size > 1 && listWork?.isActive == true) page
+            else page.copy(busy = false, pullRefreshing = false)
+        }
         mutable.value=mutable.value.copy(screens=stack+ReaderScreen(feed=feed,profile=profile,selectedPost=post))
         if(feed.kind=="TweetDetail" && post!=null) session?.userId?.let { id -> viewModelScope.launch(Dispatchers.IO) { runCatching { settings.addHistory(id,post) } } }
         load()
     }
-    fun openPost(post:Post)=open(Feed("TweetDetail",post.id,"帖子详情"),post=effective(post))
+    fun openPost(post:Post, fromMaster:Boolean=false)=open(Feed("TweetDetail",post.id,"帖子详情"),post=effective(post),fromMaster=fromMaster)
     fun replaceFeed(feed:Feed) {
         work?.cancel(); generation++
         val screen=mutable.value.screen
@@ -215,7 +270,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
         if(sortingReplies || !mutable.value.screen.loaded)load()
     }
-    fun openUser(user:User)=open(Feed("UserTweets",user.id,user.name),profile=user)
+    fun openUser(user:User, fromMaster:Boolean=false)=open(Feed("UserTweets",user.id,user.name),profile=user,fromMaster=fromMaster)
     fun openSearch() = open(Feed("SearchInput", title = "搜索"))
     fun search(query:String,product:String="Top") {
         if(query.isBlank()) return
@@ -243,6 +298,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         if(!remote) { updateScreen { it.copy(loaded=true,busy=false) }; return }
         val captured=session ?: return
         if(screen.busy || (more && !screen.canLoadMore)) return
+        if (mutable.value.screens.size == 1) listWork?.cancel()
         val epoch=++generation; val account=accountEpoch
         updateScreen { it.copy(busy=true,error=null,pullRefreshing=fromPull) }
         work=viewModelScope.launch {
@@ -370,7 +426,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         return id
     }
     fun logout() {
-        work?.cancel(); mutations.values.forEach { it.cancel() }; mutations.clear(); generation++; accountEpoch++
+        listWork?.cancel(); work?.cancel(); mutations.values.forEach { it.cancel() }; mutations.clear(); generation++; accountEpoch++
         work=viewModelScope.launch {
             try {
                 val id=session?.userId
