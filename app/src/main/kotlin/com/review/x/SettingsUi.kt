@@ -66,7 +66,7 @@ private val settingsCardColor: Color
     }
 }
 @Composable fun SettingsHome(model:ReaderViewModel,state:ReaderState) {
-    val appInfo = dev.chengeeker.appinfo.rememberAppInfo()
+    val appInfo = dev.chengeeker.appinfo.rememberAppInfo(hapticClick {})
     var about by remember {mutableStateOf(false)}
     val master = LocalOpenDetail.current != null
     fun open(kind:String,title:String){model.open(Feed(kind,title=title),fromMaster=master)}
