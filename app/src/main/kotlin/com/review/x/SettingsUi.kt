@@ -66,6 +66,7 @@ private val settingsCardColor: Color
     }
 }
 @Composable fun SettingsHome(model:ReaderViewModel,state:ReaderState) {
+    val appInfo = dev.chengeeker.appinfo.rememberAppInfo()
     var about by remember {mutableStateOf(false)}
     val master = LocalOpenDetail.current != null
     fun open(kind:String,title:String){model.open(Feed(kind,title=title),fromMaster=master)}
@@ -73,7 +74,13 @@ private val settingsCardColor: Color
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), overscrollEffect = null).padding(top=LocalHeaderInset.current).padding(start=16.dp,top=20.dp,end=16.dp,bottom=if(!state.settings.optBoolean("floating_nav",true))24.dp else if(state.settings.optBoolean("use_liquid_glass_effect"))76.dp+WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 76.dp+(if(WindowInsets.navigationBars.getBottom(LocalDensity.current)>0)6.dp else 14.dp)+WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),verticalArrangement=Arrangement.spacedBy(32.dp)) {
         Section("偏好与功能") {SettingRow("个性化",icon="palette_outlined",onClick={open("Theme","个性化")});SettingRow("帖子与阅读样式",icon="article_outlined",onClick={open("Reading","帖子与阅读样式")});SettingRow("网络设置",icon="language_outlined",onClick={open("Network","网络设置")});SettingRow("订阅消息提醒",icon="notifications_active_outlined",onClick={open("NotificationSettings","订阅消息提醒")})}
         Section("存储与备份") {SettingRow("存储设置",icon="folder_open_outlined",onClick={open("Storage","存储设置")});SettingRow("缓存管理","查看与清理应用缓存","cleaning_services_outlined",{open("Cache","缓存管理")});SettingRow("WebDAV备份",icon="cloud_sync_outlined",onClick={open("WebDAV","WebDAV备份")})}
-        Section("账号与应用") {SettingRow(if(state.loggedIn)state.user?.name ?: "X 账号" else "登录 X 账号",state.accountId?.let {"UID：$it"},"person_outline_rounded",{if(state.loggedIn)open("Account","账号管理")else open("Login","账号登录")});SettingRow("导出诊断日志","遇到问题时分享给开发者","bug_report_outlined",{open("Diagnostics","诊断日志")});SettingRow("关于 ReviewX",icon="info_outline_rounded",onClick={about=true})}
+        Section("账号与应用") {SettingRow(if(state.loggedIn)state.user?.name ?: "X 账号" else "登录 X 账号",state.accountId?.let {"UID：$it"},"person_outline_rounded",{if(state.loggedIn)open("Account","账号管理")else open("Login","账号登录")});SettingRow("导出诊断日志","遇到问题时分享给开发者","bug_report_outlined",{open("Diagnostics","诊断日志")})}
+        Section("关于与支持") {
+            SettingRow("检查更新", icon = "system_update_outlined", onClick = appInfo.check)
+            SettingRow("关于应用", icon = "info_outline_rounded", onClick = { about = true })
+            SettingRow("开放源代码许可", icon = "description_outlined", onClick = appInfo.licenses)
+            SettingRow("隐私政策", icon = "privacy_tip_outlined", onClick = appInfo.privacy)
+        }
     }
     }
     if(about)AboutDialog {about=false}

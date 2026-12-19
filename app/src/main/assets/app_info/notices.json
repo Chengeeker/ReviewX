@@ -1,0 +1,92 @@
+[
+  {
+    "name": "ReviewX",
+    "license": "MIT",
+    "path": "LICENSE"
+  },
+  {
+    "name": "第三方声明",
+    "license": "来源与许可",
+    "path": "THIRD_PARTY_NOTICES.md"
+  },
+  {
+    "name": "AndroidX · Jetpack Compose · Material 3",
+    "license": "Apache-2.0",
+    "path": "licenses/Apache-2.0.txt"
+  },
+  {
+    "name": "Kotlin · kotlinx.coroutines",
+    "license": "Apache-2.0",
+    "path": "licenses/Apache-2.0.txt"
+  },
+  {
+    "name": "AndroidX Media3",
+    "license": "Apache-2.0",
+    "path": "licenses/Apache-2.0.txt"
+  },
+  {
+    "name": "Coil",
+    "license": "Apache-2.0",
+    "path": "licenses/Apache-2.0.txt"
+  },
+  {
+    "name": "OkHttp · Okio",
+    "license": "Apache-2.0",
+    "path": "licenses/Apache-2.0.txt"
+  },
+  {
+    "name": "Review",
+    "license": "MIT",
+    "path": "licenses/Review-MIT.txt"
+  },
+  {
+    "name": "Flutter",
+    "license": "BSD-3-Clause",
+    "path": "licenses/Flutter-BSD.txt"
+  },
+  {
+    "name": "Cupertino Icons",
+    "license": "MIT",
+    "path": "licenses/CupertinoIcons.txt"
+  },
+  {
+    "name": "Extended Image",
+    "license": "MIT",
+    "path": "licenses/ExtendedImage.txt"
+  },
+  {
+    "name": "Transaction ID encoder",
+    "license": "MIT",
+    "path": "licenses/fa0311-transaction-mit.txt"
+  },
+  {
+    "name": "Material Icons",
+    "license": "CC BY 4.0",
+    "path": "licenses/MaterialIcons.txt"
+  },
+  {
+    "name": "Navigation Glass",
+    "license": "MIT",
+    "path": "licenses/NavigationGlass-MIT.txt"
+  },
+  {
+    "name": "Backdrop · AndroidLiquidGlass",
+    "license": "Apache-2.0",
+    "path": "licenses/android-liquid-glass.txt"
+  },
+  {
+    "name": "Liquid Glass Android",
+    "license": "MIT",
+    "path": "licenses/liquid-glass-view.txt"
+  },
+  {
+    "name": "liquid_glass_widgets",
+    "license": "MIT",
+    "path": "licenses/LiquidGlass.txt"
+  },
+  {
+    "name": "玻璃控件图标",
+    "license": "CC BY 4.0",
+    "path": "licenses/unified-glass-icons.txt"
+  }
+]
