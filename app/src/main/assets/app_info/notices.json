@@ -88,5 +88,10 @@
     "name": "玻璃控件图标",
     "license": "CC BY 4.0",
     "path": "licenses/unified-glass-icons.txt"
+  },
+  {
+    "name": "desugar_jdk_libs 2.1.5",
+    "license": "GPL-2.0 with Classpath Exception",
+    "path": "app_info/desugar.txt"
   }
 ]
