@@ -77,9 +77,9 @@ private val settingsCardColor: Color
         Section("账号与应用") {SettingRow(if(state.loggedIn)state.user?.name ?: "X 账号" else "登录 X 账号",state.accountId?.let {"UID：$it"},"person_outline_rounded",{if(state.loggedIn)open("Account","账号管理")else open("Login","账号登录")});SettingRow("导出诊断日志","遇到问题时分享给开发者","bug_report_outlined",{open("Diagnostics","诊断日志")})}
         Section("关于与支持") {
             SettingRow("检查更新", icon = "system_update_outlined", onClick = appInfo.check)
-            SettingRow("关于应用", icon = "info_outline_rounded", onClick = { about = true })
             SettingRow("开放源代码许可", icon = "description_outlined", onClick = appInfo.licenses)
             SettingRow("隐私政策", icon = "privacy_tip_outlined", onClick = appInfo.privacy)
+            SettingRow("关于应用", icon = "info_outline_rounded", onClick = { about = true })
         }
     }
     }
