@@ -99,7 +99,6 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun MediaGallery(request:GalleryRequest,model:ReaderViewModel,onClose:()->Unit) {
-    val picturesOnly = remember(request) { request.media.none { it.video } }
     val pager=rememberPagerState(initialPage=request.index,pageCount={request.media.size});val scope=rememberCoroutineScope();val context=LocalContext.current
     var videoControlsHeight by remember {mutableIntStateOf(0)}
     var videoFullscreen by remember { mutableStateOf(false) }
@@ -286,16 +285,35 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             }
             }
             }
-            val stripInset = if (picturesOnly) 0.dp else 12.dp
-            if(chrome && !closing && !videoFullscreen && flight.value==1f && request.media.size>1)HorizontalPager(thumbs,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=stripInset,end=stripInset,bottom=stripBottom).height(64.dp),pageSize=PageSize.Fixed((maxWidth-stripInset*2)*.16f),contentPadding=PaddingValues(horizontal=((maxWidth-stripInset*2)*.84f/2).coerceAtLeast(0.dp)),beyondViewportPageCount=2,flingBehavior=thumbnailFling,overscrollEffect=null) {index->Box(Modifier.fillMaxSize().padding(horizontal=3.dp,vertical=2.dp).border(2.dp,if(index==pager.currentPage)Color.White else Color.Transparent,RoundedCornerShape(8.dp)).padding(2.dp).clip(RoundedCornerShape(6.dp)).clickable {
-                val previous = pager.currentPage
-                if (index != previous && !closing) {
-                    tickPage(previous, index)
-                    driver = "main"
-                    settleJob?.cancel()
-                    scope.launch { pager.animateScrollToPage(index, animationSpec = tween(200)) }
+            if (chrome && !closing && !videoFullscreen && flight.value == 1f && request.media.size > 1) {
+                GalleryFilmstrip(
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth().padding(bottom = stripBottom),
+                    LocalDensity.current.galleryFilmstripSize(androidx.compose.ui.unit.IntSize(constraints.maxWidth, constraints.maxHeight)),
+                ) { cell, _, padding, stripScale ->
+                    HorizontalPager(
+                        thumbs, Modifier.fillMaxSize(), pageSize = PageSize.Fixed(cell),
+                        contentPadding = padding, beyondViewportPageCount = 2,
+                        flingBehavior = thumbnailFling, overscrollEffect = null,
+                    ) { index ->
+                        Box(Modifier.fillMaxSize()
+                            .padding(horizontal = 3.dp * stripScale, vertical = 2.dp * stripScale)
+                            .border(2.dp * stripScale, if (index == pager.currentPage) Color.White else Color.Transparent, RoundedCornerShape(8.dp * stripScale))
+                            .padding(2.dp * stripScale).clip(RoundedCornerShape(6.dp * stripScale))
+                            .clickable {
+                                val previous = pager.currentPage
+                                if (index != previous && !closing) {
+                                    tickPage(previous, index)
+                                    driver = "main"
+                                    settleJob?.cancel()
+                                    scope.launch { pager.animateScrollToPage(index, animationSpec = tween(200)) }
+                                }
+                            }) {
+                            NetworkImage(request.media[index].url, "第 ${index+1} 张图片", Modifier.fillMaxSize())
+                            if (index != pager.currentPage) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = .5f)))
+                        }
+                    }
                 }
-            }){NetworkImage(request.media[index].url,"第 ${index+1} 张图片",Modifier.fillMaxSize());if(index!=pager.currentPage)Box(Modifier.fillMaxSize().background(Color.White.copy(alpha=.5f)))}}
+            }
         }
         }
         if(info)FlutterAlertDialog(onDismissRequest={info=false},title={Text("图片说明")},text={androidx.compose.foundation.text.selection.SelectionContainer{Text(request.media[pager.currentPage].description)}},confirmButton={FlutterTextButton(onClick={info=false}){Text("关闭")}})
