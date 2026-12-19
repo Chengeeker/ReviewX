@@ -28,7 +28,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "w1250dp-h1330dp-mdpi")
 class GalleryFilmstripSizeTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private val ui = createAndroidComposeRule<ComponentActivity>()
+    private val register = org.junit.rules.TestRule { base, _ ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+                org.robolectric.Shadows.shadowOf(context.packageManager).addActivityIfNotPresent(
+                    android.content.ComponentName(context, ComponentActivity::class.java)
+                )
+                base.evaluate()
+            }
+        }
+    }
+    @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain.outerRule(register).around(ui)
 
     @Test fun rotationAndUltrawidePhonesKeepThePortraitPitch() {
         val phone = Density(1.75f)
