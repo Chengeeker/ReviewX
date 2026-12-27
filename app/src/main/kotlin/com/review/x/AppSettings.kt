@@ -37,6 +37,50 @@ class AppSettings(context: Context) {
     }.getOrDefault(emptyList())
     fun addSearch(account: String, query: String) = synchronized(mutable) {set("search_history_$account", JSONArray((listOf(query.trim()) + searches(account).filterNot { it.equals(query.trim(), true) }).filter(String::isNotBlank).take(10)).toString())}
     fun removeSearch(account: String, query: String) = synchronized(mutable) {set("search_history_$account", JSONArray(searches(account).filterNot { it.equals(query, true) }).toString())}
+    fun specialFollowing(account: String): List<User> {
+        if (!account.matches(Regex("\\d+"))) return emptyList()
+        return runCatching {
+            JSONArray(string("special_following_$account", "[]")).objects().mapNotNull { item ->
+                val id = item.str("id")
+                val handle = item.str("handle")
+                if (!id.matches(Regex("\\d{1,32}")) || handle.isBlank()) null
+                else User(
+                    id = id,
+                    name = item.str("name", handle).take(200),
+                    handle = handle.take(100),
+                    avatar = item.str("avatar").takeIf(::safeMediaUrl).orEmpty(),
+                    bio = "",
+                    verified = item.optBoolean("verified"),
+                )
+            }.distinctBy { it.id }.take(MAX_SPECIAL_FOLLOWING)
+        }.getOrDefault(emptyList())
+    }
+    fun isSpecialFollowing(account: String, userId: String): Boolean =
+        specialFollowing(account).any { it.id == userId }
+    fun toggleSpecialFollowing(account: String, user: User): Boolean = synchronized(mutable) {
+        require(account.matches(Regex("\\d+")) && user.id.matches(Regex("\\d{1,32}")))
+        val current = specialFollowing(account)
+        val exists = current.any { it.id == user.id }
+        val next = if (exists) current.filterNot { it.id == user.id }
+        else (listOf(user) + current.filterNot { it.id == user.id }).take(MAX_SPECIAL_FOLLOWING)
+        saveSpecialFollowing(account, next)
+        !exists
+    }
+    fun removeSpecialFollowing(account: String, userId: String) = synchronized(mutable) {
+        if (!account.matches(Regex("\\d+"))) return@synchronized
+        saveSpecialFollowing(account, specialFollowing(account).filterNot { it.id == userId })
+    }
+    private fun saveSpecialFollowing(account: String, users: List<User>) {
+        val encoded = JSONArray(users.distinctBy { it.id }.take(MAX_SPECIAL_FOLLOWING).map { u ->
+            JSONObject()
+                .put("id", u.id)
+                .put("name", u.name.take(200))
+                .put("handle", u.handle.take(100))
+                .put("avatar", u.avatar.takeIf(::safeMediaUrl).orEmpty())
+                .put("verified", u.verified)
+        }).toString()
+        set("special_following_$account", encoded)
+    }
     fun importFlutter(context: Context) = synchronized(mutable) {
         if (bool("flutter_preferences_imported")) return@synchronized
         val old = context.getSharedPreferences("FlutterSharedPreferences", 0)
@@ -50,11 +94,12 @@ class AppSettings(context: Context) {
         replace(data)
     }
     companion object {
+        const val MAX_SPECIAL_FOLLOWING = 100
         private val stores = mutableMapOf<String,MutableStateFlow<JSONObject>>()
         val appearanceKeys = setOf("theme_mode", "use_dynamic_color", "key_theme_color_index", "key_is_pure_black_dark", "haptics", "floating_nav", "use_liquid_glass_effect", "translucentNavigationGlass", "custom_font_weight", "font_weight_delta", "predictive_back")
         val cacheThresholds = listOf(0, 50, 100, 200, 500, 1024, 2048)
         fun localBackupKey(key: String): Boolean = key in appearanceKeys || key in setOf("reading_settings", "network_config", "refresh_rate", "notification_enabled", "notification_likes", "notification_reposts", "notification_followers", "notification_replies", "notification_mentions", "notification_other", "auto_clear_cache_threshold_mb") ||
-            Regex("^(history_|search_history_|notification_seen_)\\d+$").matches(key) || Regex("^reviewx_xcache_v1_\\d+_(profile|timeline_for_you|timeline_following)$").matches(key)
+            Regex("^(history_|search_history_|notification_seen_|special_following_)\\d+$").matches(key) || Regex("^reviewx_xcache_v1_\\d+_(profile|timeline_for_you|timeline_following|timeline_special)$").matches(key)
         fun validatedReading(input: JSONObject): JSONObject {
             val defaults = JSONObject("""{"$HOME_POST_CONTENT_COLUMN":true,"relativeTime":true,"showYear":false,"showWeekday":false,"showSeconds":false,"utcTime":false,"showSource":false,"grokAutoTranslate":false,"showBanner":true,"cardBackground":true,"fontSize":16.0,"appTextScale":1.0,"lineHeight":1.5,"largeImages":true,"defaultMutedVideo":false,"imageRadius":16.0,"coloredLinks":true,"saveHistory":true,"storageFolder":"default","imageStorageFolder":"default","videoStorageFolder":"default","videoQuality":"balanced","showSensitive":false}""")
             defaults.keys().asSequence().toList().forEach { key ->

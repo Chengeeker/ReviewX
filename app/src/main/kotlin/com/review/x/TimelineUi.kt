@@ -111,7 +111,7 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
     val screen=state.screen;val actions=LocalActions.current
     val userList=screen.feed.kind in listOf("Followers","Following") || screen.feed.kind=="SearchTimeline"&&screen.feed.option=="People"
     val detail = screen.feed.kind == "TweetDetail"
-    val homeFeed = screen.feed.kind == "HomeTimeline" || screen.feed.kind == "HomeLatestTimeline"
+    val homeFeed = screen.feed.kind == "HomeTimeline" || screen.feed.kind == "HomeLatestTimeline" || screen.feed.kind == "SpecialFollowing"
     val homeLayout = homeFeed &&
         LocalReading.current.optBoolean(HOME_POST_CONTENT_COLUMN, true)
     if(detail&&screen.selectedPost==null){DetailLoading(screen.error){model.load()};return}
@@ -177,6 +177,10 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
                 val next=screen.posts.getOrNull(index+1)
                 PostCard(model.effective(post),detail=detail,replyParent=parent,showParentPreview=!detail&&parent?.id!=screen.selectedPost?.id,connectedAbove=previous?.let {continues(it,post)}==true,connectedBelow=next?.let {continues(post,it)}==true,homeLayout=homeLayout||detail,subtleDivider=homeFeed||detail)
             }
+            if(screen.feed.kind=="SpecialFollowing" && state.accountId?.let { model.specialFollowing(it).isEmpty() } == true) {
+                item(key="special-empty") { SpecialFollowingEmpty { model.open(Feed("SpecialFollowingManage", title = "特别关注管理")) } }
+                return@LazyColumn
+            }
             if(screen.feed.kind!="Explore")item(key="list-footer"){OriginalListFooter(screen,userList){model.loadTimeline(screen.key,more=screen.loaded&&screen.canLoadMore)}}
         }
     }
@@ -205,7 +209,20 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
             Box(Modifier.padding(start=16.dp,top=if(showBanner)82.dp else 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(4.dp)) {Box(Modifier.fillMaxSize().onGloballyPositioned {avatarImageBounds=it}.hideGallerySource(avatarScope,0)){Avatar(user,80,onImageReady={avatarImage=it},onClick={if(safeMediaUrl(user.avatar))actions.gallery(GalleryRequest(listOf(Media(user.avatar.replace("_bigger.","."),user.name,false)),0,user.handle,sourceAnchor={avatarImageBounds?.galleryAnchor(galleryPage)},sourceRadius=40f,sourceScope=avatarScope,sourceImage=avatarImage))})}}
             Box(Modifier.align(Alignment.BottomEnd).padding(end=16.dp,bottom=8.dp)) {
                 if(user.id==state.accountId) FlutterOutlinedButton(onClick={NativeServices.share(context,"https://x.com/${user.handle}","分享个人主页")}) {Glyph("share_outlined",size=18);Spacer(Modifier.width(8.dp));Text("分享")}
-                else FilledTonalButton(onClick={model.follow(user)},enabled=!model.blocked("user:${user.id}")) {Text(if("user:${user.id}" in state.pending)"提交中…" else if(user.isFollowing)"取消关注" else if(user.followRequested)"已请求关注" else if(user.protected)"请求关注" else "关注")}
+                else {
+                    val isSpecial = remember(state.settings, state.accountId, user.id) { model.isSpecialFollowing(user.id) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(onClick = hapticClick { model.toggleSpecialFollowing(user) }) {
+                            Glyph(
+                                if (isSpecial) "star_rounded" else "star_border_rounded",
+                                if (isSpecial) "取消特别关注" else "加入特别关注",
+                                size = 24,
+                                color = if (isSpecial) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(onClick={model.follow(user)},enabled=!model.blocked("user:${user.id}")) {Text(if("user:${user.id}" in state.pending)"提交中…" else if(user.isFollowing)"取消关注" else if(user.followRequested)"已请求关注" else if(user.protected)"请求关注" else "关注")}
+                    }
+                }
             }
         }
         Column(Modifier.padding(start=16.dp,top=8.dp,end=16.dp)) {
@@ -451,6 +468,15 @@ fun continues(parent:Post,reply:Post)=parent.repostedBy==null && reply.repostedB
                 }
                 if (homeLayout) PostMenuAction("分享帖子", "share_outlined") {
                     close { NativeServices.share(context, post.url, "分享帖子") }
+                }
+                if (accountState.accountId != null && accountState.accountId != post.author.id) {
+                    val isSpecial = remember(accountState.settings, accountState.accountId, post.author.id) {
+                        model.isSpecialFollowing(post.author.id)
+                    }
+                    PostMenuAction(
+                        if (isSpecial) "取消特别关注" else "加入特别关注",
+                        if (isSpecial) "star_rounded" else "star_border_rounded",
+                    ) { close { model.toggleSpecialFollowing(post.author) } }
                 }
                 if (accountState.accountId == post.author.id) {
                     FlutterDivider()

@@ -82,8 +82,11 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 if(stored==null) { mutable.value=mutable.value.copy(authenticating=false,restoring=false); return@launch }
                 val account = requireNotNull(stored.userId)
                 val (user, homeSnapshots) = withContext(Dispatchers.IO) {
-                    snapshots.profile(account) to listOf(Feed(), Feed("HomeLatestTimeline", title = "正在关注"))
-                        .mapNotNull { feed -> snapshots.homeScreen(account, feed) }
+                    snapshots.profile(account) to listOf(
+                        homeFeed(0),
+                        homeFeed(1),
+                        homeFeed(2),
+                    ).mapNotNull { feed -> snapshots.homeScreen(account, feed) }
                 }
                 if (epoch != generation || session !== stored) return@launch
                 homeSnapshots.forEach { roots.putIfAbsent(rootId(it.feed), it) }
@@ -192,7 +195,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val screen = state.screens.first()
-        if (screen.key != key || screen.feed.kind !in setOf("HomeTimeline", "HomeLatestTimeline") ||
+        if (screen.key != key || screen.feed.kind !in setOf("HomeTimeline", "HomeLatestTimeline", "SpecialFollowing") ||
             screen.busy || (more && !screen.canLoadMore)) return
         val captured = session ?: return
         val account = accountEpoch
@@ -206,16 +209,32 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         replace(screen.copy(busy = true, error = null, pullRefreshing = fromPull))
         listWork = viewModelScope.launch {
             try {
-                val page = repository.page(captured, screen.feed, if (more) screen.cursor else null,
-                    screen.loaded && !more, screen.posts.map { it.id })
-                ensureActive()
-                if (mutable.value.screens.first().key != key || account != accountEpoch || session !== captured) return@launch
-                val posts = mergePosts(if (more || page.posts.isEmpty()) screen.posts else emptyList(), page.posts)
-                val next = screen.copy(posts = posts.filterNot { isDeleted(it.id) },
-                    cursor = page.cursor?.takeUnless { more && it == screen.cursor }, loaded = true,
-                    busy = false, pullRefreshing = false, error = null, restoredSnapshot = false)
+                val next = if (screen.feed.kind == "SpecialFollowing") {
+                    val targets = settings.specialFollowing(captured.userId.orEmpty())
+                    if (targets.isEmpty()) {
+                        screen.copy(posts = emptyList(), cursor = null, loaded = true, busy = false,
+                            pullRefreshing = false, error = null, auxiliaryError = null, restoredSnapshot = false)
+                    } else {
+                        val result = repository.specialTimeline(captured, targets)
+                        ensureActive()
+                        if (mutable.value.screens.first().key != key || account != accountEpoch || session !== captured) return@launch
+                        val warning = if (result.failedCount > 0) "部分特别关注博主加载失败（${result.failedCount}/${result.totalCount}）" else null
+                        screen.copy(posts = result.posts.filterNot { isDeleted(it.id) }, cursor = null,
+                            loaded = true, busy = false, pullRefreshing = false, error = null,
+                            auxiliaryError = warning, restoredSnapshot = false)
+                    }
+                } else {
+                    val page = repository.page(captured, screen.feed, if (more) screen.cursor else null,
+                        screen.loaded && !more, screen.posts.map { it.id })
+                    ensureActive()
+                    if (mutable.value.screens.first().key != key || account != accountEpoch || session !== captured) return@launch
+                    val posts = mergePosts(if (more || page.posts.isEmpty()) screen.posts else emptyList(), page.posts)
+                    screen.copy(posts = posts.filterNot { isDeleted(it.id) },
+                        cursor = page.cursor?.takeUnless { more && it == screen.cursor }, loaded = true,
+                        busy = false, pullRefreshing = false, error = null, restoredSnapshot = false)
+                }
                 replace(next)
-                if (page.posts.isNotEmpty()) cacheHome(captured, next)
+                if (next.posts.isNotEmpty()) cacheHome(captured, next)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -224,23 +243,64 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+    fun homeFeed(tab: Int): Feed = when (tab) {
+        1 -> Feed("HomeLatestTimeline", title = "正在关注")
+        2 -> Feed("SpecialFollowing", title = "特别关注")
+        else -> Feed()
+    }
     fun selectRoot(tab:Int) {
         listWork?.cancel()
         roots.keys.removeAll{it.startsWith("history:")}
         rememberRoot(); work?.cancel(); generation++
-        val feed=when(tab) { 1->Feed("Explore",title="探索",option="true"); 2->Feed("Settings",title="设置"); else->if(mutable.value.homeTab==1) Feed("HomeLatestTimeline",title="正在关注") else Feed() }
+        val feed=when(tab) { 1->Feed("Explore",title="探索",option="true"); 2->Feed("Settings",title="设置"); else->homeFeed(mutable.value.homeTab) }
         mutable.value=mutable.value.copy(rootTab=tab,screens=listOf(roots[rootId(feed)] ?: ReaderScreen(feed=feed)))
         if(!mutable.value.screen.loaded) load()
     }
-    fun cachedHome(tab:Int):ReaderScreen {val feed=if(tab==1)Feed("HomeLatestTimeline",title="正在关注")else Feed();return roots[rootId(feed)] ?: ReaderScreen(feed=feed,key="home-placeholder-$tab")}
+    fun cachedHome(tab:Int):ReaderScreen {val feed=homeFeed(tab);return roots[rootId(feed)] ?: ReaderScreen(feed=feed,key="home-placeholder-$tab")}
     fun selectHome(tab:Int) {
-        if(tab==mutable.value.homeTab && mutable.value.rootTab==0)return
+        val normalized = tab.coerceIn(0, 2)
+        if(normalized==mutable.value.homeTab && mutable.value.rootTab==0)return
         listWork?.cancel()
         roots.keys.removeAll{it.startsWith("history:")}
         rememberRoot(); work?.cancel(); generation++
-        val feed=if(tab==1) Feed("HomeLatestTimeline",title="正在关注") else Feed()
-        mutable.value=mutable.value.copy(homeTab=tab,rootTab=0,screens=listOf(roots[rootId(feed)] ?: ReaderScreen(feed=feed)))
+        val feed=homeFeed(normalized)
+        mutable.value=mutable.value.copy(homeTab=normalized,rootTab=0,screens=listOf(roots[rootId(feed)] ?: ReaderScreen(feed=feed)))
         if(!mutable.value.screen.loaded) load()
+    }
+    fun specialFollowing(account: String? = state.value.accountId): List<User> =
+        account?.takeIf { it.isNotBlank() }?.let { settings.specialFollowing(it) }.orEmpty()
+    fun isSpecialFollowing(userId: String): Boolean =
+        state.value.accountId?.let { settings.isSpecialFollowing(it, userId) } == true
+    fun toggleSpecialFollowing(user: User) {
+        val account = mutable.value.accountId ?: run { message("请先登录 X"); return }
+        if (user.id == account) { message("不能将自己加入特别关注"); return }
+        val added = runCatching { settings.toggleSpecialFollowing(account, user) }
+            .onFailure { message("特别关注保存失败") }.getOrNull() ?: return
+        val specialKey = rootId(homeFeed(2))
+        val emptyNow = settings.specialFollowing(account).isEmpty()
+        roots[specialKey]?.let { cached ->
+            roots[specialKey] = if (emptyNow) cached.copy(posts = emptyList(), loaded = true, cursor = null, auxiliaryError = null)
+            else if (added) cached.copy(loaded = false)
+            else cached.copy(posts = cached.posts.filterNot { it.author.id == user.id && it.repostedBy == null }, loaded = false)
+        }
+        val first = mutable.value.screens.firstOrNull()
+        if (first?.feed?.kind == "SpecialFollowing") {
+            val next = if (emptyNow) first.copy(posts = emptyList(), loaded = true, cursor = null, auxiliaryError = null)
+            else {
+                val remaining = if (added) first.posts else first.posts.filterNot { it.author.id == user.id && it.repostedBy == null }
+                first.copy(posts = remaining, loaded = false, cursor = null, auxiliaryError = null)
+            }
+            mutable.value = mutable.value.copy(screens = listOf(next) + mutable.value.screens.drop(1))
+            rememberRoot()
+        }
+        message(if (added) "已加入特别关注" else "已取消特别关注")
+    }
+    suspend fun loadMyFollowing(): List<User> {
+        val captured = session ?: return emptyList()
+        val account = captured.userId ?: return emptyList()
+        val epoch = accountEpoch
+        val result = repository.users(captured, Feed("Following", account, "正在关注"), null).users
+        return if (epoch == accountEpoch && session === captured) result else emptyList()
     }
     fun explore(personalized:Boolean) { open(Feed("Explore",title="探索",option=personalized.toString()),root=true) }
     fun open(feed:Feed,profile:User?=null,root:Boolean=false,post:Post?=null,fromMaster:Boolean=false) {
@@ -328,6 +388,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                         screen.copy(users=((if(more) screen.users else emptyList())+page.users).distinctBy { it.id }.takeLast(300),cursor=page.cursor)
                     }
                     feed.kind=="Article" -> screen.copy(posts=listOf(repository.article(captured,feed.value)),cursor=null)
+                    feed.kind=="SpecialFollowing" -> {
+                        val targets = settings.specialFollowing(captured.userId.orEmpty())
+                        if (targets.isEmpty()) {
+                            screen.copy(posts=emptyList(),cursor=null,auxiliaryError=null)
+                        } else {
+                            val result = repository.specialTimeline(captured, targets)
+                            confirmedPosts = result.posts.map { it.id }.toSet()
+                            val warning = if (result.failedCount > 0) "部分特别关注博主加载失败（${result.failedCount}/${result.totalCount}）" else null
+                            screen.copy(posts=result.posts.filterNot { isDeleted(it.id) },cursor=null,auxiliaryError=warning)
+                        }
+                    }
                     else -> {
                         val page=repository.page(captured,feed,cursor,screen.loaded && !more,screen.posts.map { it.id })
                         confirmedPosts=page.posts.map {it.id}.toSet()
@@ -471,7 +542,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
     companion object {
         val profileFeeds=setOf("UserTweets","UserTweetsAndReplies","UserHighlightsTweets","UserRepostsTimeline","UserPhotoTimeline","UserVideoTimeline","UserArticlesTweets","Likes")
-        val apiFeeds=profileFeeds+setOf("HomeTimeline","HomeLatestTimeline","SearchTimeline","TweetDetail","Bookmarks","Followers","Following","Explore","NotificationsTimeline","Article","ProfileLink")
+        val apiFeeds=profileFeeds+setOf("HomeTimeline","HomeLatestTimeline","SpecialFollowing","SearchTimeline","TweetDetail","Bookmarks","Followers","Following","Explore","NotificationsTimeline","Article","ProfileLink")
     }
 }
 internal fun mergePosts(previous:List<Post>,incoming:List<Post>)=(previous+incoming).distinctBy { it.id }.takeLast(300)

@@ -11,6 +11,7 @@ import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.pager.*
@@ -100,11 +101,12 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
     }) }
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it);model.message(null) } }
     var clearHistory by remember {mutableStateOf(false)}
+    var groupsOpen by remember(state.accountId, state.rootTab, state.screen.key) { mutableStateOf(false) }
     val historyHaptics=LocalHapticFeedback.current
     val root=state.screens.size==1;val lists=remember(state.accountId) { linkedMapOf<String,LazyListState>() };val list=lists.getOrPut(listKey(state.screen)) { lucentListState() };if(lists.size>32)lists.remove(lists.keys.first())
     val previousPositions=remember(state.accountId) {mutableMapOf<String,Pair<Int,Int>>()}
     val saved=key(state.accountId){rememberSaveableStateHolder()}
-    LaunchedEffect(state.accountId) { gallery = null; composer = null; drawer.close() }
+    LaunchedEffect(state.accountId) { gallery = null; composer = null; groupsOpen = false; drawer.close() }
     val activeScreenKeys by rememberUpdatedState(state.screens.map{it.key}.toSet())
     val density=LocalDensity.current
     val backProgress = remember { mutableStateMapOf<String, Float>() }
@@ -112,10 +114,10 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
         ReaderRoute(if (index == 0) "root" else screen.key, state.copy(screens = state.screens.take(index + 1)))
     }
     val canPredictBack = Build.VERSION.SDK_INT >= 34 && android.animation.ValueAnimator.areAnimatorsEnabled() &&
-        !root && !drawer.isOpen && gallery == null && composer == null && state.settings.optBoolean("predictive_back")
+        !root && !drawer.isOpen && !groupsOpen && gallery == null && composer == null && state.settings.optBoolean("predictive_back")
     val canPreviewBack by rememberUpdatedState(canPredictBack)
-    BackHandler(drawer.isOpen || !root && gallery == null && composer == null && !canPredictBack) {
-        if(drawer.isOpen)scope.launch { drawer.close() } else model.back()
+    BackHandler(drawer.isOpen || groupsOpen || !root && gallery == null && composer == null && !canPredictBack) {
+        if(drawer.isOpen)scope.launch { drawer.close() } else if(groupsOpen) groupsOpen = false else model.back()
     }
     androidx.activity.compose.PredictiveBackHandler(canPredictBack) { progress ->
         val route = state.screen.key
@@ -149,9 +151,9 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                     val list = lists.getOrPut(listKey(state.screen)) { lucentListState() }
                     val homeReading = root && state.rootTab == 0 && state.loggedIn
                     val detailReading = state.screen.feed.kind in setOf("Article", "TweetDetail")
-                    val bars = rememberReadingBars(state.screen.key to state.homeTab, state.settings.optBoolean("feed_immersion", false) && (homeReading || detailReading))
+                    val bars = rememberReadingBars(state.screen.key to state.homeTab, state.settings.optBoolean("feed_immersion", false) && (homeReading && !groupsOpen || detailReading))
                     val frosted = detailReading || (root && state.rootTab != 2) ||
-                        state.screen.feed.kind in setOf("Reading", "Storage", "Cache", "WebDAV", "Diagnostics", "NotificationsTimeline", "LocalHistory") ||
+                        state.screen.feed.kind in setOf("Reading", "Storage", "Cache", "WebDAV", "Diagnostics", "NotificationsTimeline", "LocalHistory", "SpecialFollowingManage") ||
                         state.screen.feed.option == "account_history"
                     val floating = state.settings.optBoolean("floating_nav", true)
                     val sample = frosted || state.settings.optBoolean("use_liquid_glass_effect")
@@ -160,6 +162,9 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                     val navigationInsets = WindowInsets.navigationBarsIgnoringVisibility
                     val navInset = if (root && !floating)
                         standardNavigationHeight() + navigationInsets.asPaddingValues().calculateBottomPadding() else 0.dp
+                    val specialCount = remember(state.settings, state.accountId) { model.specialFollowing(state.accountId).size }
+                    val activeGroupTitle = homeGroups.getOrNull(state.homeTab)?.title ?: "为你推荐"
+                    val arrowAngle by animateFloatAsState(if (groupsOpen) 180f else 0f, tween(200), label = "home-group-arrow")
 
                     CompositionLocalProvider(LocalBackdrop provides backdrop) {
                         Box(Modifier.fillMaxSize().background(LocalChrome.current.background)) {
@@ -169,14 +174,41 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 header = {
                                     HeaderSurface(frosted, Modifier.readingSlide(bars, top = true)) {
                                     if(root && state.rootTab==2) SettingsStatusBar()
-                                    else if(state.screen.feed.kind !in setOf("Login", "SearchInput")) AppTopBar(if(root && state.rootTab==0) "ReviewX" else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
-                                        height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else if(root && state.rootTab==0 && state.loggedIn)48 else 56,transparent=frosted,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
-                                        leading={ if(root && state.rootTab==0) IconButton(onClick=hapticClick { scope.launch { drawer.open() } }) { if(!state.user?.avatar.isNullOrEmpty()) Avatar(state.user,32) else Glyph("menu_rounded","打开侧边栏") } else if(!root) IconButton(onClick=hapticClick(model::back)) { Glyph("arrow_back", "返回") } },
-                                        titleContent=if(root && state.rootTab==1) ({ Box(Modifier.padding(end = 16.dp)) { ExploreSearchEntry(model::openSearch) } }) else if(profile!=null)({Column {Text(profile.name,maxLines=1,overflow=TextOverflow.Ellipsis);if("postsCount" in profile.knownCounts)Text("${profile.postsCount} 推文",style=MaterialTheme.typography.bodySmall)}})else null,
-                                        titleClick=if(root && state.rootTab != 1)({ scope.launch { list.animateScrollToItem(0) };Unit })else null,
-                                        titleDoubleClick=if(root && state.rootTab != 1)({ scope.launch { list.animateScrollToItem(0);model.loadTimeline(state.screen.key) };Unit })else null,
-                                        actions={ if(state.screen.feed.kind=="LocalHistory")IconButton(onClick=hapticClick {clearHistory=true},enabled=state.accountId?.let {model.settings.history(it).isNotEmpty()}==true){Glyph("delete_outline","清空本机历史")};if(profile!=null)IconButton(onClick={runCatching {NativeServices.open(context,"https://x.com/${profile.handle}")}.onFailure {model.message("无法打开浏览器")}}){Glyph("open_in_new","在 X 打开主页")};if(state.screen.feed.kind=="Article")IconButton(onClick={runCatching {NativeServices.open(context,(state.screen.posts.firstOrNull()?:state.screen.selectedPost)?.url?:"https://x.com/i/status/${state.screen.feed.value}")}.onFailure {model.message("无法打开浏览器")}}){Glyph("open_in_new","在 X 打开原文")};if(state.screen.feed.kind=="NotificationsTimeline") FlutterTextButton(onClick=model::markNotificationsRead,enabled=state.screen.topCursor!=null && !state.screen.markedRead && !state.screen.markingRead && !state.screen.readUncertain) {Text(if(state.screen.markedRead)"已读"else if(state.screen.markingRead)"提交中…"else "标记已读")};if(root && state.rootTab==0 && state.loggedIn) IconButton(onClick={ composer=ComposeRequest() }) { Glyph("edit_outlined","发布帖子",color=MaterialTheme.colorScheme.onSurfaceVariant) } })
-                                    if(root && state.rootTab==0 && state.loggedIn) ReviewTabs(listOf("为你推荐","正在关注"),state.homeTab,model::selectHome)
+                                    else if(state.screen.feed.kind !in setOf("Login", "SearchInput")) AppTopBar(if(root && state.rootTab==0) activeGroupTitle else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
+                                        height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else 56,transparent=frosted,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
+                                        leading={ if(root && state.rootTab==0) IconButton(onClick=hapticClick { groupsOpen = false; scope.launch { drawer.open() } }) { if(!state.user?.avatar.isNullOrEmpty()) Avatar(state.user,32) else Glyph("menu_rounded","打开侧边栏") } else if(!root) IconButton(onClick=hapticClick(model::back)) { Glyph("arrow_back", "返回") } },
+                                        titleContent=if(root && state.rootTab==1) ({ Box(Modifier.padding(end = 16.dp)) { ExploreSearchEntry(model::openSearch) } }) else if(homeReading) ({
+                                            Row(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .hapticClickable(onClickLabel = "切换分组") { groupsOpen = !groupsOpen }
+                                                    .padding(vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    activeGroupTitle,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    style = TextStyle(
+                                                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true),
+                                                        fontSize = 18.sp,
+                                                        fontWeight = flutterWeight(700),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                    ),
+                                                )
+                                                Spacer(Modifier.width(2.dp))
+                                                Glyph(
+                                                    "arrow_drop_down",
+                                                    "切换分组",
+                                                    size = 24,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.rotate(arrowAngle),
+                                                )
+                                            }
+                                        }) else if(profile!=null)({Column {Text(profile.name,maxLines=1,overflow=TextOverflow.Ellipsis);if("postsCount" in profile.knownCounts)Text("${profile.postsCount} 推文",style=MaterialTheme.typography.bodySmall)}})else null,
+                                        titleClick=if(root && state.rootTab != 1 && !homeReading)({ scope.launch { list.animateScrollToItem(0) };Unit })else null,
+                                        titleDoubleClick=if(root && state.rootTab != 1 && !homeReading)({ scope.launch { list.animateScrollToItem(0);model.loadTimeline(state.screen.key) };Unit })else null,
+                                        actions={ if(state.screen.feed.kind=="LocalHistory")IconButton(onClick=hapticClick {clearHistory=true},enabled=state.accountId?.let {model.settings.history(it).isNotEmpty()}==true){Glyph("delete_outline","清空本机历史")};if(profile!=null)IconButton(onClick={runCatching {NativeServices.open(context,"https://x.com/${profile.handle}")}.onFailure {model.message("无法打开浏览器")}}){Glyph("open_in_new","在 X 打开主页")};if(state.screen.feed.kind=="Article")IconButton(onClick={runCatching {NativeServices.open(context,(state.screen.posts.firstOrNull()?:state.screen.selectedPost)?.url?:"https://x.com/i/status/${state.screen.feed.value}")}.onFailure {model.message("无法打开浏览器")}}){Glyph("open_in_new","在 X 打开原文")};if(state.screen.feed.kind=="NotificationsTimeline") FlutterTextButton(onClick=model::markNotificationsRead,enabled=state.screen.topCursor!=null && !state.screen.markedRead && !state.screen.markingRead && !state.screen.readUncertain) {Text(if(state.screen.markedRead)"已读"else if(state.screen.markingRead)"提交中…"else "标记已读")};if(root && state.rootTab==0 && state.loggedIn) { IconButton(onClick=hapticClick { groupsOpen = false; composer=ComposeRequest() }) { Glyph("edit_outlined","发布帖子",color=MaterialTheme.colorScheme.onSurfaceVariant) }; IconButton(onClick=hapticClick { groupsOpen = false; model.openSearch() }) { Glyph("search_rounded","搜索",color=MaterialTheme.colorScheme.onSurfaceVariant) } } })
                                     if(root && state.rootTab==1) ExploreTabs(state.screen.feed.option!="false",model::explore)
                                     if(state.screen.feed.option=="account_history")ReviewTabs(listOf("书签","喜欢"),if(state.screen.feed.kind=="Likes")1 else 0,{model.replaceFeed(Feed(if(it==0)"Bookmarks"else "Likes",state.accountId.orEmpty(),"历史","account_history"))},icons=listOf("bookmark_border","favorite_border"))
                                     if(state.expired && state.screen.feed.kind != "SearchInput")ExpiredSessionBanner{model.open(Feed("Login",title="账号登录"))}
@@ -208,6 +240,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                                     "SearchInput" -> SearchInputPage(model, page, active)
                                                     "SearchTimeline" -> SearchResults(model,page,pageList)
                                                     "LocalHistory" -> HistoryScreen(model,page)
+                                                    "SpecialFollowingManage" -> SpecialFollowingScreen(model,page)
                                                     "Article" -> ArticleScreen(page,model)
                                                     "ProfileLink" -> DetailLoading(page.screen.error){model.load()}
                                                     "Browser" -> LaunchedEffect(page.screen.key) { actions.link(page.screen.feed.value);model.back() }
@@ -230,7 +263,31 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                         } else screenBody(state)
                                     }
                                 },
-                                overlay = {},
+                                overlay = { headerHeight ->
+                                    if (homeReading && groupsOpen) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .padding(top = headerHeight)
+                                                .background(Color.Black.copy(alpha = .4f))
+                                                .hapticClickable { groupsOpen = false }
+                                        )
+                                    }
+                                    AnimatedVisibility(
+                                        visible = homeReading && groupsOpen,
+                                        modifier = Modifier.padding(top = headerHeight),
+                                        enter = expandVertically(expandFrom = Alignment.Top),
+                                        exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                                    ) {
+                                        HomeGroupDropdown(
+                                            selectedTab = state.homeTab,
+                                            specialCount = specialCount,
+                                            onSelect = model::selectHome,
+                                            onManage = { model.open(Feed("SpecialFollowingManage", title = "特别关注管理")) },
+                                            onDismiss = { groupsOpen = false },
+                                        )
+                                    }
+                                },
                             )
                             if(root && (LocalOpenDetail.current == null || !WindowInsets.isImeVisible)) Box(Modifier.align(Alignment.BottomCenter).readingSlide(bars, top = false).then(if(!floating) Modifier.background(LocalChrome.current.navigation) else Modifier).windowInsetsPadding(navigationInsets).padding(bottom=if(!state.settings.optBoolean("floating_nav",true))0.dp else if(navigationInsets.getBottom(LocalDensity.current)>0)6.dp else 14.dp)) {
                                 BottomNavigation(state.rootTab,{ index -> if(index==state.rootTab) scope.launch {if(list.firstVisibleItemIndex>0||list.firstVisibleItemScrollOffset>with(density){50.dp.toPx()}){previousPositions[state.screen.key]=list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset;list.animateScrollToItem(0)}else{val previous=previousPositions.remove(state.screen.key);if(previous!=null)list.animateScrollToItem(previous.first,previous.second)else list.animateScrollToItem(0)}} else model.selectRoot(index) },{ index -> if(index!=state.rootTab)model.selectRoot(index);scope.launch { list.animateScrollToItem(0);model.loadTimeline(state.screen.key) } })
@@ -396,7 +453,7 @@ private fun ExploreTabs(personalized: Boolean, select: (Boolean) -> Unit) {
 
 @Composable fun HomeTimelines(model:ReaderViewModel,state:ReaderState,lists:MutableMap<String,LazyListState>,bottom:Int,active:Boolean) {
     val currentlyActive by rememberUpdatedState(active)
-    val pager=rememberPagerState(initialPage=state.homeTab,pageCount={2})
+    val pager=rememberPagerState(initialPage=state.homeTab.coerceIn(0,2),pageCount={3})
     var dragging by remember {mutableStateOf(false)}
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(state.homeTab){if(pager.currentPage!=state.homeTab)pager.animateScrollToPage(state.homeTab)}

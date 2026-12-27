@@ -601,12 +601,12 @@ class UiParityTest {
         compose.setContent {
             ReviewTheme(settings) { Surface { ReaderApp(model, current) } }
         }
-        compose.onNodeWithText("ReviewX").assertIsDisplayed()
-        compose.onNodeWithContentDescription("打开侧边栏").assertIsDisplayed()
-        compose.onNodeWithContentDescription("发布帖子").assertIsDisplayed()
         compose.onNodeWithText("为你推荐").assertIsDisplayed()
-        compose.onNodeWithText("正在关注").assertIsDisplayed()
-        val title = compose.onNodeWithText("ReviewX").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithContentDescription("打开侧边栏").assertIsDisplayed()
+        compose.onNodeWithContentDescription("切换分组").assertIsDisplayed()
+        compose.onNodeWithContentDescription("发布帖子").assertIsDisplayed()
+        compose.onNodeWithContentDescription("搜索").assertIsDisplayed()
+        val title = compose.onNodeWithText("为你推荐").fetchSemanticsNode().boundsInRoot
         val postBounds = compose.onNodeWithText("首屏图层验证", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val authorBounds = compose.onAllNodesWithText("首屏作者", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
         Assert.assertEquals("The author and body share the same column", authorBounds.left, postBounds.left, 1f)

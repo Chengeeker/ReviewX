@@ -23,7 +23,7 @@ class LocalSnapshots(private val settings: AppSettings) {
         return ReaderScreen(feed = feed, posts = posts, loaded = true, restoredSnapshot = true)
     }
     fun timeline(account: String, kind: String, posts: List<Post>) {
-        if (kind !in listOf("for_you","following") || posts.isEmpty()) return
+        if (kind !in listOf("for_you","following","special") || posts.isEmpty()) return
         val items=posts.take(20).map { CacheCodec.post(it) }.toMutableList()
         fun encode()=JSONObject().put("schema",1).put("savedAt",Instant.now().toString()).put("posts",JSONArray(items)).toString()
         var raw=encode()
@@ -31,7 +31,7 @@ class LocalSnapshots(private val settings: AppSettings) {
         if(items.isNotEmpty()) settings.set(prefix(account)+"timeline_"+kind,raw)
     }
     fun clear(account: String) = settings.atomic { val data=settings.snapshot(); data.keys().asSequence().filter { it.startsWith(prefix(account)) }.toList().forEach(data::remove); settings.replace(data) }
-    fun remove(account: String, id: String) = settings.atomic { listOf("for_you","following").forEach { kind ->
+    fun remove(account: String, id: String) = settings.atomic { listOf("for_you","following","special").forEach { kind ->
         val posts=timeline(account,kind).filterNot { it.id==id }.map { if(it.quote?.id==id) it.copy(quote=null) else it }
         if(posts.isEmpty()) { val data=settings.snapshot(); data.remove(prefix(account)+"timeline_"+kind); settings.replace(data) } else timeline(account,kind,posts)
     } }
@@ -40,6 +40,7 @@ class LocalSnapshots(private val settings: AppSettings) {
 internal fun cacheKind(kind: String): String? = when (kind) {
     "HomeTimeline" -> "for_you"
     "HomeLatestTimeline" -> "following"
+    "SpecialFollowing" -> "special"
     else -> null
 }
 

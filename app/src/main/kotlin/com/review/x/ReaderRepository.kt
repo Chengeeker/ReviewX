@@ -1,8 +1,14 @@
 package com.review.x
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
@@ -23,6 +29,22 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 data class Feed(val kind: String = "HomeTimeline", val value: String = "", val title: String = "为你推荐", val option: String = "")
+data class SpecialTimelineResult(val posts: List<Post>, val failedCount: Int, val totalCount: Int)
+
+internal fun mergeSpecialPosts(batches: List<List<Post>>, limit: Int = 200): List<Post> {
+    val parsedTimes = mutableMapOf<String, Long>()
+    fun sortKey(post: Post): Long = parsedTimes.getOrPut(post.id) {
+        parseDate(post.created)?.toInstant()?.toEpochMilli() ?: 0L
+    }
+    return batches.flatten()
+        .distinctBy { it.id }
+        .sortedWith(
+            compareByDescending<Post> { sortKey(it) }
+                .thenByDescending { it.id.toLongOrNull() ?: 0L }
+                .thenByDescending { it.id }
+        )
+        .take(limit)
+}
 
 class ReaderRepository(context: Context) {
     private val assets = context.applicationContext.assets
@@ -49,8 +71,8 @@ class ReaderRepository(context: Context) {
         return User.parse(data.obj("user").obj("result")) ?: throw ApiFailure("用户不可用或资料结构已变化")
     }
 
-    suspend fun page(session: Session, feed: Feed, cursor: String?, refresh: Boolean, seen: List<String>): PostPage {
-        val variables = JSONObject().put("count", 20).put("includePromotedContent", false)
+    suspend fun page(session: Session, feed: Feed, cursor: String?, refresh: Boolean, seen: List<String>, count: Int = 20): PostPage {
+        val variables = JSONObject().put("count", count.coerceIn(1, 50)).put("includePromotedContent", false)
         if (cursor != null) variables.put("cursor", cursor)
         when (feed.kind) {
             "HomeTimeline", "HomeLatestTimeline" -> variables.put("latestControlAvailable", true)
@@ -83,6 +105,39 @@ class ReaderRepository(context: Context) {
         return withContext(Dispatchers.Default) { PostPage.parse(timeline) }
     }
 
+    suspend fun specialTimeline(session: Session, users: List<User>): SpecialTimelineResult {
+        val targets = users.distinctBy { it.id }.take(40)
+        if (targets.isEmpty()) return SpecialTimelineResult(emptyList(), 0, 0)
+        val perUserCount = if (targets.size <= 10) 20 else 10
+        val semaphore = Semaphore(4)
+        val outcomes = coroutineScope {
+            targets.map { user ->
+                async {
+                    semaphore.withPermit {
+                        try {
+                            page(session, Feed("UserTweets", user.id, user.name), null, true, emptyList(), count = perUserCount).posts to null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            null to error
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        val batches = mutableListOf<List<Post>>()
+        var failed = 0
+        var firstError: Exception? = null
+        for ((posts, error) in outcomes) {
+            if (posts != null) batches += posts
+            else {
+                failed++
+                if (firstError == null) firstError = error
+            }
+        }
+        if (batches.isEmpty() && firstError != null) throw firstError
+        return SpecialTimelineResult(mergeSpecialPosts(batches), failed, targets.size)
+    }
     suspend fun userByHandle(session: Session, handle: String): User {
         require(handle.matches(Regex("[A-Za-z0-9_]{1,50}")))
         return User.parse(call(session, "UserByScreenName", JSONObject().put("screen_name", handle).put("withSafetyModeUserFields", true)).obj("user").obj("result")) ?: throw ApiFailure("用户不可用")
