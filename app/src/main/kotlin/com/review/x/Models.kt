@@ -122,11 +122,26 @@ data class Post(val id: String, val author: User, val text: String, val created:
                     if (short.isNotEmpty()) text = text.replace(short, "")
                     Media.parse(it)
                 }
-            val translation = raw.obj("grok_translated_post_with_availability")
+            val translation = raw.optJSONObject("grok_translated_post_with_availability")
+                ?: value.optJSONObject("grok_translated_post_with_availability")
+                ?: raw.obj("tweet").optJSONObject("grok_translated_post_with_availability")
+                ?: legacy.optJSONObject("grok_translated_post_with_availability")
+                ?: note.optJSONObject("grok_translated_post_with_availability")
+                ?: JSONObject()
+            val translatedText = if (translation.optBoolean("is_available")) {
+                val data = translation.obj("data")
+                var resolved = data.str("translation").trim()
+                data.obj("entities").optJSONArray("urls")?.objects()?.forEach {
+                    val short = it.str("url")
+                    val expanded = it.str("expanded_url")
+                    if (short.isNotEmpty() && expanded.isNotEmpty()) resolved = resolved.replace(short, expanded)
+                }
+                decode(resolved).trim()
+            } else ""
             return Post(id, user, decode(text).trim(), legacy.str("created_at"), media,
                 raw.obj("quoted_status_result").optJSONObject("result")?.let { parse(it, depth + 1) }, repostedBy,
                 legacy.str("in_reply_to_screen_name"), legacy.optLong("favorite_count"), legacy.optLong("reply_count"),
-                legacy.optLong("retweet_count"), if (translation.optBoolean("is_available")) decode(translation.obj("data").str("translation")) else "",
+                legacy.optLong("retweet_count"), translatedText,
                 legacy.optBoolean("possibly_sensitive"), legacy.optBoolean("favorited"), legacy.optBoolean("retweeted"), legacy.optBoolean("bookmarked"),
                 raw.obj("views").optLong("count"), raw.str("source", legacy.str("source")).replace(Regex("<[^>]*>"), ""),
                 legacy.str("in_reply_to_status_id_str"), legacy.str("conversation_id_str"),

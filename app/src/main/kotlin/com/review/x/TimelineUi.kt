@@ -539,12 +539,12 @@ fun postTime(raw:String,settings:org.json.JSONObject):String {
     var translated by remember(post.text) {mutableStateOf(NativeServices.cachedTranslation(post.text))};var busy by remember(post.text) {mutableStateOf(false)}
     val auto=settings.optBoolean("grokAutoTranslate");var override by remember(post.id,post.text,post.translated,auto) {mutableStateOf<Boolean?>(null)}
     val needed=NativeServices.needsTranslation(post.text)
-    suspend fun translate(){if(busy)return;busy=true;try{translated=NativeServices.translate(post.text)}catch(e:CancellationException){throw e}catch(_:Exception){}finally{busy=false}}
-    LaunchedEffect(post.text,post.translated,auto){if(interactive && auto && post.translated.isBlank() && needed && translated==null)translate()}
+    suspend fun translate(manual:Boolean){if(busy)return;busy=true;try{translated=NativeServices.translate(post.text);if(manual)override=true}catch(e:CancellationException){throw e}catch(e:Exception){if(manual)model.message(model.safeError(e))}finally{busy=false}}
+    LaunchedEffect(post.text,post.translated,auto){if(interactive && auto && post.translated.isBlank() && needed && translated==null)translate(manual=false)}
     val available=post.translated.ifBlank {translated.orEmpty()};val shown=override ?: auto
     val style=MaterialTheme.typography.bodyMedium.copy(fontSize=settings.optDouble("fontSize",16.0).toFloat().sp,lineHeight=(settings.optDouble("fontSize",16.0)*settings.optDouble("lineHeight",1.5)).toFloat().sp)
     Column {RichText(if(shown&&available.isNotBlank())available else post.text,style,maxLines,selectable,interactive)
-        if(available.isNotBlank() || needed && interactive)FlutterTextButton(onClick={if(available.isNotBlank())override=!shown else scope.launch {translate();if(translated!=null)override=true}},enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp),modifier=Modifier.heightIn(min=32.dp)) {
+        if(available.isNotBlank() || needed && interactive)FlutterTextButton(onClick={if(available.isNotBlank())override=!shown else scope.launch {translate(manual=true)}},enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp),modifier=Modifier.heightIn(min=32.dp)) {
             if(busy)FlutterProgress(Modifier.size(14.dp),strokeWidth=2.dp)else Glyph("translate",size=18);Spacer(Modifier.width(8.dp));Text(if(busy)"正在翻译…"else if(available.isNotBlank()&&shown)"显示原文"else if(post.translated.isNotBlank())"Grok 翻译"else "由 Google 翻译")
         }
     }

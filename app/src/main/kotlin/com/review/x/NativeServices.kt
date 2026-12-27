@@ -10,11 +10,18 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import coil.Coil
 import kotlinx.coroutines.*
+import okhttp3.FormBody
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 object NativeServices {
     fun open(context:Context,url:String) {
@@ -109,15 +116,138 @@ object NativeServices {
         size
     }
     private val translations=android.util.LruCache<String,String>(200)
-    fun cachedTranslation(text:String):String?=translations.get(text)
+    private val translateHttp by lazy {
+        AppNetwork.http.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+    fun cachedTranslation(text:String):String? {
+        val key = text.trim()
+        return translations.get(key) ?: translations.get(text)
+    }
     fun needsTranslation(text:String)=text.trim().length>=3 && !Regex("[\\u4e00-\\u9fa5]").containsMatchIn(text) && Regex("[a-zA-Z\\u3040-\\u30ff\\uac00-\\ud7af]").containsMatchIn(text)
-    suspend fun translate(text:String):String=withContext(Dispatchers.IO) {
-        translations.get(text)?.let { return@withContext it }
-        val url="https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder().addQueryParameter("client","gtx").addQueryParameter("sl","auto").addQueryParameter("tl","zh-CN").addQueryParameter("dt","t").addQueryParameter("q",text).build()
-        AppNetwork.http.newCall(Request.Builder().url(url).build()).execute().use {
-            require(it.isSuccessful) { "翻译暂时不可用" };val source=it.body?.source() ?: error("翻译为空");source.request(1024*1024+1);require(source.buffer.size<=1024*1024)
-            val parts=JSONArray(source.readUtf8()).getJSONArray(0);val translated=(0 until parts.length()).joinToString("") { i->parts.getJSONArray(i).optString(0) }
-            require(translated.isNotBlank()) { "翻译为空" };translations.put(text,translated);translated
+    internal fun buildGoogleTranslateRequest(text:String,targetLang:String="zh-CN"):Request {
+        val url="https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
+            .addQueryParameter("client","gtx")
+            .addQueryParameter("sl","auto")
+            .addQueryParameter("tl",targetLang)
+            .addQueryParameter("dt","t")
+            .build()
+        return Request.Builder()
+            .url(url)
+            .post(FormBody.Builder(Charsets.UTF_8).add("q",text).build())
+            .header("User-Agent",ReaderRepository.USER_AGENT)
+            .header("Accept","application/json")
+            .header("Accept-Language","zh-CN,zh;q=0.9")
+            .build()
+    }
+    internal fun parseGoogleTranslation(raw:String):String {
+        val root=runCatching { JSONArray(raw) }.getOrNull() ?: throw ApiFailure("Google 翻译返回格式异常")
+        val segments=root.optJSONArray(0) ?: throw ApiFailure("Google 翻译返回为空")
+        val builder=StringBuilder()
+        for (i in 0 until segments.length()) {
+            val segment=segments.optJSONArray(i) ?: continue
+            if (segment.length()>0 && !segment.isNull(0)) builder.append(segment.optString(0))
+        }
+        return builder.toString().trim().also {
+            if (it.isBlank()) throw ApiFailure("Google 翻译返回为空")
+        }
+    }
+    internal fun allowedTranslateRedirect(location:String,origin:okhttp3.HttpUrl):okhttp3.HttpUrl? {
+        val target=origin.resolve(location) ?: return null
+        if (target.scheme!="https") return null
+        return target.takeIf { it.host=="translate.googleapis.com" || it.host=="translate.google.com" }
+    }
+    private suspend fun executeTranslateCall(request:Request):Response = suspendCancellableCoroutine { continuation ->
+        val call=translateHttp.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call:okhttp3.Call,e:IOException) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+            override fun onResponse(call:okhttp3.Call,response:Response) {
+                if (continuation.isActive) continuation.resume(response) else response.close()
+            }
+        })
+    }
+    suspend fun translate(text:String):String {
+        val key=text.trim()
+        if (key.isEmpty()) throw ApiFailure("翻译内容为空")
+        cachedTranslation(key)?.let { return it }
+        val started=System.nanoTime()
+        var request=buildGoogleTranslateRequest(key)
+        var hops=0
+        try {
+            while (true) {
+                val response=executeTranslateCall(request)
+                response.use { res ->
+                    if (res.code in listOf(301,302,303,307,308)) {
+                        val location=res.header("Location").orEmpty()
+                        if (location.contains("/sorry",ignoreCase=true)) {
+                            DiagnosticLog.record("translate.google",res.code,(System.nanoTime()-started)/1_000_000)
+                            throw ApiFailure("Google 翻译触发限流验证，请稍后重试")
+                        }
+                        val next=allowedTranslateRedirect(location,request.url)
+                        if (next==null || hops>=2) {
+                            DiagnosticLog.record("translate.google",res.code,(System.nanoTime()-started)/1_000_000)
+                            throw ApiFailure("Google 翻译暂时不可用（${res.code}）")
+                        }
+                        hops++
+                        request=if (res.code==307 || res.code==308) {
+                            request.newBuilder().url(next).build()
+                        } else {
+                            Request.Builder().url(next).get()
+                                .header("User-Agent",ReaderRepository.USER_AGENT)
+                                .header("Accept","application/json")
+                                .header("Accept-Language","zh-CN,zh;q=0.9")
+                                .build()
+                        }
+                    } else {
+                        if (res.code==429) {
+                            DiagnosticLog.record("translate.google",res.code,(System.nanoTime()-started)/1_000_000)
+                            throw ApiFailure("Google 翻译请求过于频繁，请稍后重试")
+                        }
+                        if (res.code==403) {
+                            DiagnosticLog.record("translate.google",res.code,(System.nanoTime()-started)/1_000_000)
+                            throw ApiFailure("Google 翻译拒绝请求（403），请检查网络环境")
+                        }
+                        if (!res.isSuccessful) {
+                            DiagnosticLog.record("translate.google",res.code,(System.nanoTime()-started)/1_000_000)
+                            throw ApiFailure("Google 翻译暂时不可用（${res.code}）")
+                        }
+                        val raw=withContext(Dispatchers.IO) {
+                            val source=res.body?.source() ?: throw ApiFailure("Google 翻译返回为空")
+                            source.request(1024*1024+1)
+                            if (source.buffer.size>1024*1024) throw ApiFailure("Google 翻译响应过大")
+                            source.readUtf8()
+                        }
+                        val translated=parseGoogleTranslation(raw)
+                        translations.put(key,translated)
+                        return translated
+                    }
+                }
+            }
+        } catch (cancelled:CancellationException) {
+            throw cancelled
+        } catch (failure:ApiFailure) {
+            throw failure
+        } catch (error:SocketTimeoutException) {
+            DiagnosticLog.record("translate.google",duration=(System.nanoTime()-started)/1_000_000,error=error)
+            throw ApiFailure("Google 翻译超时，请检查网络或代理")
+        } catch (error:UnknownHostException) {
+            DiagnosticLog.record("translate.google",duration=(System.nanoTime()-started)/1_000_000,error=error)
+            throw ApiFailure("无法解析 Google 翻译域名，请检查网络")
+        } catch (error:IOException) {
+            DiagnosticLog.record("translate.google",duration=(System.nanoTime()-started)/1_000_000,error=error)
+            throw ApiFailure("Google 翻译网络异常，请重试")
+        } catch (error:Exception) {
+            DiagnosticLog.record("translate.google",duration=(System.nanoTime()-started)/1_000_000,error=error)
+            throw ApiFailure("Google 翻译失败，请稍后重试")
         }
     }
 }
