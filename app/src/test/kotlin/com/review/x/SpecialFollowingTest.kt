@@ -1,31 +1,43 @@
 package com.review.x
 
+import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi", application = Application::class)
 class SpecialFollowingTest {
+    private val activity = Robolectric.buildActivity(ComponentActivity::class.java)
+
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = AndroidComposeTestRule(TestRule { test, _ -> test }) { activity.get() }
+
+    @After
+    fun cleanup() {
+        activity.pause().stop().destroy()
+    }
 
     @Test
     fun settingsPersistSpecialFollowingPerAccountAndWhitelistBackup() {
-        val settings = AppSettings(compose.activity)
+        activity.setup()
+        val settings = AppSettings(activity.get())
         val tibo = User("1001", "Tibo", "thsottiaux", "https://pbs.twimg.com/profile_images/1.jpg", "", verified = true)
         val bird = User("1002", "屠鸟哥", "tuniaoge", "", "", verified = false)
 
@@ -70,7 +82,8 @@ class SpecialFollowingTest {
 
     @Test
     fun homeGroupDropdownSwitchesToSpecialFollowingAndShowsEmptyState() {
-        val model = ReaderViewModel(compose.activity.application)
+        activity.setup()
+        val model = ReaderViewModel(activity.get().application)
         val settings = JSONObject().put("theme_mode", 2).put("floating_nav", true)
         val home = ReaderState(
             accountId = "42",
@@ -96,6 +109,7 @@ class SpecialFollowingTest {
 
     @Test
     fun specialFollowingEmptyStateShowsActionButton() {
+        activity.setup()
         compose.setContent {
             ReviewTheme(JSONObject().put("theme_mode", 2)) {
                 Surface { SpecialFollowingEmpty {} }
