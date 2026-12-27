@@ -1,6 +1,6 @@
 # Third-party notices
 
-ReviewX Compose is distributed under the MIT license in LICENSE.
+ReviewX Compose is distributed under the MITNC-1.0 license in LICENSE.
 
 - The existing Review-derived assets and components retain their MIT attribution in licenses/Review-MIT.txt.
 - The transaction ID encoder and data retain the upstream MIT attribution in licenses/fa0311-transaction-mit.txt. The Kotlin encoder is a port of the existing implementation.
