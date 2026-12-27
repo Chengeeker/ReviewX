@@ -165,6 +165,16 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                     val specialCount = remember(state.settings, state.accountId) { model.specialFollowing(state.accountId).size }
                     val activeGroupTitle = homeGroups.getOrNull(state.homeTab)?.title ?: "为你推荐"
                     val arrowAngle by animateFloatAsState(if (groupsOpen) 180f else 0f, tween(200), label = "home-group-arrow")
+                    val dropdownTransition = remember(state.accountId, state.rootTab, state.screen.key) {
+                        androidx.compose.animation.core.MutableTransitionState(false)
+                    }
+                    dropdownTransition.targetState = homeReading && groupsOpen
+                    val unifiedPanel = dropdownTransition.currentState || dropdownTransition.targetState
+                    val scrimAlpha by animateFloatAsState(
+                        if (homeReading && groupsOpen) 0.4f else 0f,
+                        tween(200),
+                        label = "home-group-scrim",
+                    )
 
                     CompositionLocalProvider(LocalBackdrop provides backdrop) {
                         Box(Modifier.fillMaxSize().background(LocalChrome.current.background)) {
@@ -172,10 +182,10 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 overlap = root || frosted && state.screen.feed.kind != "Reading",
                                 bottomInset = navInset,
                                 header = {
-                                    HeaderSurface(frosted, Modifier.readingSlide(bars, top = true)) {
+                                    HeaderSurface(frosted && !unifiedPanel, Modifier.readingSlide(bars, top = true)) {
                                     if(root && state.rootTab==2) SettingsStatusBar()
                                     else if(state.screen.feed.kind !in setOf("Login", "SearchInput")) AppTopBar(if(root && state.rootTab==0) activeGroupTitle else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
-                                        height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else 56,transparent=frosted,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
+                                        height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else 56,transparent=frosted || unifiedPanel,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
                                         leading={ if(root && state.rootTab==0) IconButton(onClick=hapticClick { groupsOpen = false; scope.launch { drawer.open() } }) { if(!state.user?.avatar.isNullOrEmpty()) Avatar(state.user,32) else Glyph("menu_rounded","打开侧边栏") } else if(!root) IconButton(onClick=hapticClick(model::back)) { Glyph("arrow_back", "返回") } },
                                         titleContent=if(root && state.rootTab==1) ({ Box(Modifier.padding(end = 16.dp)) { ExploreSearchEntry(model::openSearch) } }) else if(homeReading) ({
                                             Row(
@@ -264,28 +274,34 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                     }
                                 },
                                 overlay = { headerHeight ->
-                                    if (homeReading && groupsOpen) {
+                                    if (unifiedPanel) {
                                         Box(
                                             Modifier
                                                 .fillMaxSize()
-                                                .padding(top = headerHeight)
-                                                .background(Color.Black.copy(alpha = .4f))
+                                                .background(Color.Black.copy(alpha = scrimAlpha))
                                                 .hapticClickable { groupsOpen = false }
                                         )
-                                    }
-                                    AnimatedVisibility(
-                                        visible = homeReading && groupsOpen,
-                                        modifier = Modifier.padding(top = headerHeight),
-                                        enter = expandVertically(expandFrom = Alignment.Top),
-                                        exit = shrinkVertically(shrinkTowards = Alignment.Top),
-                                    ) {
-                                        HomeGroupDropdown(
-                                            selectedTab = state.homeTab,
-                                            specialCount = specialCount,
-                                            onSelect = model::selectHome,
-                                            onManage = { model.open(Feed("SpecialFollowingManage", title = "特别关注管理")) },
-                                            onDismiss = { groupsOpen = false },
-                                        )
+                                        // One continuous glass slab covering status bar, top bar and dropdown panel.
+                                        HeaderSurface(
+                                            frosted = true,
+                                            bottomRadius = 20.dp,
+                                            recordGalleryHeader = false,
+                                        ) {
+                                            Spacer(Modifier.height(headerHeight))
+                                            AnimatedVisibility(
+                                                visibleState = dropdownTransition,
+                                                enter = expandVertically(expandFrom = Alignment.Top),
+                                                exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                                            ) {
+                                                HomeGroupDropdown(
+                                                    selectedTab = state.homeTab,
+                                                    specialCount = specialCount,
+                                                    onSelect = model::selectHome,
+                                                    onManage = { model.open(Feed("SpecialFollowingManage", title = "特别关注管理")) },
+                                                    onDismiss = { groupsOpen = false },
+                                                )
+                                            }
+                                        }
                                     }
                                 },
                             )

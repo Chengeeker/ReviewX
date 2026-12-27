@@ -1,8 +1,9 @@
 package com.review.x
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,29 +44,16 @@ internal fun HomeGroupDropdown(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val chrome = LocalChrome.current
-    val backdrop = LocalBackdrop.current
-    val settings = LocalSettings.current
-    val shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-    val glass = if (Build.VERSION.SDK_INT >= 33) {
-        readingHeaderGlass(
-            layer = backdrop?.layer,
-            origin = { backdrop?.origin ?: androidx.compose.ui.geometry.Offset.Zero },
-            color = chrome.appBar,
-            enabled = true,
-            translucent = settings.optBoolean("translucentNavigationGlass"),
-        )
-    } else null
-    val surfaceColor = if (glass != null) Color.Transparent else chrome.appBar.copy(alpha = 0.96f)
     Column(
         Modifier
             .fillMaxWidth()
             .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.65f)
-            .clip(shape)
-            .then(glass ?: Modifier)
-            .background(surfaceColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {}
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

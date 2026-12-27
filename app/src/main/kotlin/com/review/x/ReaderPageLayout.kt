@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.*
 import androidx.core.view.WindowCompat
 import kotlin.math.ceil
@@ -77,32 +78,41 @@ internal fun ReaderPageLayout(
             .map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
         layout(width, height) {
             content.place(0, bodyTop)
-            chrome.place(0, 0)
             overlays.forEach { it.place(0, 0) }
+            chrome.place(0, 0)
         }
     }
 }
 
 @Composable
-internal fun HeaderSurface(frosted: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun HeaderSurface(
+    frosted: Boolean,
+    modifier: Modifier = Modifier,
+    bottomRadius: Dp = 0.dp,
+    recordGalleryHeader: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val base = LocalChrome.current.appBar
     val backdrop = LocalBackdrop.current
     // Observe the placed bar inside readingSlide, including any tabs and session banner.
-    val header = modifier.onPlaced { backdrop?.galleryHeader = it }.fillMaxWidth()
+    val header = modifier
+        .then(if (recordGalleryHeader) Modifier.onPlaced { backdrop?.galleryHeader = it } else Modifier)
+        .fillMaxWidth()
     if (!frosted) {
         Column(header, content = content)
         return
     }
+    val shape = RoundedCornerShape(bottomStart = bottomRadius, bottomEnd = bottomRadius)
     val settings = LocalSettings.current
     val enabled = settings.optBoolean("use_liquid_glass_effect")
     val glass = readingHeaderGlass(backdrop?.layer, { backdrop?.origin ?: androidx.compose.ui.geometry.Offset.Zero },
-        base, enabled, settings.optBoolean("translucentNavigationGlass"))
+        base, enabled, settings.optBoolean("translucentNavigationGlass"), shape = shape)
     if (glass != null) {
         Column(header.then(glass), content = content)
         return
     }
     val blur = if (enabled) currentGlass()?.blur ?: 20f else 20f
-    Box(header.clipToBounds()) {
+    Box(header.then(if (bottomRadius > 0.dp) Modifier.clip(shape) else Modifier.clipToBounds())) {
         if (backdrop != null) {
             if (Build.VERSION.SDK_INT >= 31) {
                 FrostedHeaderBackdrop(backdrop, base.copy(alpha = .45f), Modifier.matchParentSize(), blur)

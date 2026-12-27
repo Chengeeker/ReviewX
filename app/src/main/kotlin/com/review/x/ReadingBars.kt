@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +85,7 @@ internal fun Modifier.readingSlide(bars: ReadingBars?, top: Boolean): Modifier =
 @Composable
 internal fun readingHeaderGlass(
     layer: GraphicsLayer?, origin: () -> Offset, color: Color, enabled: Boolean, translucent: Boolean,
+    shape: Shape = RoundedCornerShape(0.dp),
 ): Modifier? {
     if (!enabled || layer == null || Build.VERSION.SDK_INT < 33) return null
     val custom = currentGlass()
@@ -92,7 +94,7 @@ internal fun readingHeaderGlass(
         .copy(alpha = if (custom != null || translucent) .70f else .92f)
     return Modifier.drawBackdrop(
         backdrop = source,
-        shape = { RoundedCornerShape(0.dp) },
+        shape = { shape },
         effects = {
             if (custom != null) return@drawBackdrop customOptics(custom, header = true)
             blur((if (translucent) 6.dp else 2.dp).toPx())
