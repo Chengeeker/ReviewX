@@ -97,6 +97,7 @@ internal fun HeaderSurface(
     val backdrop = LocalBackdrop.current
     // Observe the placed bar inside readingSlide, including any tabs and session banner.
     val header = modifier
+        .galleryChromeFade()
         .then(if (recordGalleryHeader) Modifier.onPlaced { backdrop?.galleryHeader = it } else Modifier)
         .fillMaxWidth()
     if (!frosted) {

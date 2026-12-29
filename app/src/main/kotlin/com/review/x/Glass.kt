@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -31,6 +32,8 @@ import kotlin.math.roundToInt
 
 class Backdrop(val layer:GraphicsLayer) {
     internal var galleryHeader: LayoutCoordinates? = null
+    internal var galleryFlight by mutableStateOf<(DrawScope.() -> Unit)?>(null)
+    internal var galleryScrim by mutableFloatStateOf(0f)
     var coordinates: LayoutCoordinates? = null
     var origin=Offset.Zero
     var captureInset=0
@@ -46,9 +49,13 @@ fun Modifier.recordBackdrop(source:Backdrop,background:Backdrop?=null,padding:an
     source.origin = it.positionInWindow()
 }.drawWithContent {
     val inset=padding.roundToPx();val origin=source.origin-Offset(inset.toFloat(),inset.toFloat())
+    val flight = source.galleryFlight
     source.layer.record(size=IntSize(size.width.roundToInt()+2*inset,size.height.roundToInt()+2*inset)) {
         if(background!=null&&background.layer.size.width>0)translate(background.origin.x-background.captureInset-origin.x,background.origin.y-background.captureInset-origin.y){drawLayer(background.layer)}
-        translate(inset.toFloat(),inset.toFloat()){this@drawWithContent.drawContent()}
+        translate(inset.toFloat(),inset.toFloat()){
+            this@drawWithContent.drawContent()
+            flight?.invoke(this)
+        }
     }
     translate(-inset.toFloat(),-inset.toFloat()){drawLayer(source.layer)}
     source.captureInset=inset

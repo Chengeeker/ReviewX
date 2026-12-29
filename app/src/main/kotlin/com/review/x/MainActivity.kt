@@ -72,7 +72,8 @@ data class GalleryRequest(val media:List<Media>,val index:Int,val author:String,
     val sourceAnchor:((Int)->GalleryAnchor?)?=null,val sourceRadius:Float=16f,val sourceCovers:Boolean=true,
     val sourceScope:Any?=null,val sourceImage:ImageBitmap?=null,
     val flight:GalleryFlightState=GalleryFlightState(sourceScope,sourceImage,index),
-    val previewImage:((Int)->ImageBitmap?)?=null) {
+    val previewImage:((Int)->ImageBitmap?)?=null,
+    val sourceBackdrop:Backdrop?=null) {
     val openingAnchor = sourceAnchor?.invoke(index)
 }
 data class ComposeRequest(val reply:Post?=null,val quote:Post?=null)
@@ -127,7 +128,8 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
         } finally { backProgress.remove(route) }
     }
     CompositionLocalProvider(LocalActions provides actions,LocalGalleryFlight provides gallery?.flight) {
-        ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=root && state.rootTab==0,drawerContent={
+        Box(Modifier.fillMaxSize()) {
+        ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=root && state.rootTab==0 && gallery==null,drawerContent={
             OriginalDrawer(state,onProfile={scope.launch {drawer.close()};model.openOwnProfile()},onRoute={kind,title->
                 scope.launch { drawer.close() }
                 if (kind == "Grok") {
@@ -226,7 +228,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 },
                                 body = { topInset ->
                                     Box(Modifier.fillMaxSize().then(
-                                        if (sample) Modifier.recordBackdrop(backdrop, notify = Build.VERSION.SDK_INT < 33) else Modifier
+                                        if (sample || backdrop.galleryFlight != null) Modifier.recordBackdrop(backdrop, notify = Build.VERSION.SDK_INT < 33 || backdrop.galleryFlight != null) else Modifier
                                     ).background(LocalChrome.current.background).readingScroll(bars)) {
                                         val screenBody: @Composable (ReaderState) -> Unit = { page ->
                                             val active = page.rootTab == liveState.rootTab &&
@@ -305,7 +307,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                     }
                                 },
                             )
-                            if(root && (LocalOpenDetail.current == null || !WindowInsets.isImeVisible)) Box(Modifier.align(Alignment.BottomCenter).readingSlide(bars, top = false).then(if(!floating) Modifier.background(LocalChrome.current.navigation) else Modifier).windowInsetsPadding(navigationInsets).padding(bottom=if(!state.settings.optBoolean("floating_nav",true))0.dp else if(navigationInsets.getBottom(LocalDensity.current)>0)6.dp else 14.dp)) {
+                            if(root && (LocalOpenDetail.current == null || !WindowInsets.isImeVisible)) Box(Modifier.align(Alignment.BottomCenter).readingSlide(bars, top = false).galleryChromeFade().then(if(!floating) Modifier.background(LocalChrome.current.navigation) else Modifier).windowInsetsPadding(navigationInsets).padding(bottom=if(!state.settings.optBoolean("floating_nav",true))0.dp else if(navigationInsets.getBottom(LocalDensity.current)>0)6.dp else 14.dp)) {
                                 BottomNavigation(state.rootTab,{ index -> if(index==state.rootTab) scope.launch {if(list.firstVisibleItemIndex>0||list.firstVisibleItemScrollOffset>with(density){50.dp.toPx()}){previousPositions[state.screen.key]=list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset;list.animateScrollToItem(0)}else{val previous=previousPositions.remove(state.screen.key);if(previous!=null)list.animateScrollToItem(previous.first,previous.second)else list.animateScrollToItem(0)}} else model.selectRoot(index) },{ index -> if(index!=state.rootTab)model.selectRoot(index);scope.launch { list.animateScrollToItem(0);model.loadTimeline(state.screen.key) } })
                             }
                         }
@@ -321,6 +323,7 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
         }
         if(composer!=null) ComposerScreen(composer!!,model) { composer=null }
         if(gallery!=null) MediaGallery(gallery!!,model) { gallery=null }
+        }
     }
 }
 

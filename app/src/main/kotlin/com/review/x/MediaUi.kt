@@ -37,15 +37,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -125,8 +127,8 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
     else if (request.media[closingIndex].video) null
     else closingPlane?.bitmap ?: request.sourceImage?.takeIf { closingIndex == request.index }
     fun sourceInOverlay(): GalleryAnchor? {
-        val origin = overlayCoordinates?.takeIf { it.isAttached }?.positionOnScreen() ?: return null
-        return anchor()?.takeIf { origin.isSpecified }?.inOverlay(origin)
+        val origin = overlayCoordinates?.takeIf { it.isAttached }?.positionInWindow() ?: return null
+        return anchor()?.inOverlay(origin)
     }
     fun hideSource() {
         val target = anchor()
@@ -206,12 +208,70 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
     fun save(item:Media){if(saving)return;saving=true;scope.launch{try{NativeServices.save(context,item,NativeServices.folder(model.settings,item,request.author,model.state.value.user?.handle.orEmpty()));if(item.video)videoNotice("已保存到系统相册")else model.message("已保存到系统相册")}catch(e:CancellationException){throw e}catch(e:Exception){if(item.video)videoNotice("视频保存失败，请检查网络和相册权限后重试")else model.message("保存到相册失败，请检查网络和相册权限后重试")}finally{saving=false}}}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)selectedMedia?.let(::save)else if(selectedMedia?.video==true)videoNotice("未授予相册保存权限")else model.message("未授予相册保存权限")}
     fun download(item:Media){selectedMedia=item;if(Build.VERSION.SDK_INT<29 && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)else save(item)}
-    Dialog(onDismissRequest=::close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
-        val window=(LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(window) { window?.let {it.setWindowAnimations(0);it.setDimAmount(0f);it.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));it.applyReviewStatusBar(dark=true);WindowCompat.getInsetsController(it,it.decorView).isAppearanceLightNavigationBars=false};onDispose {window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)} }
-        LaunchedEffect(chrome,videoFullscreen){window?.let{val control=WindowCompat.getInsetsController(it,it.decorView);control.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;if(chrome && !videoFullscreen)control.show(WindowInsetsCompat.Type.systemBars())else control.hide(WindowInsetsCompat.Type.systemBars())}}
-        BackHandler(onBack=::close)
-        CompositionLocalProvider(LocalBackdrop provides backdrop, LocalHapticFeedback provides haptics) {
+    val activityWindow = remember(context) { context.findActivity()?.window }
+    val hostBackdrop = request.sourceBackdrop
+    val radiusPx = with(LocalDensity.current) { request.sourceRadius.dp.toPx() }
+    var overlaySize by remember { mutableStateOf(Size.Zero) }
+    val overlaySource = sourceInOverlay()
+    val flightBitmap = image()
+    val drawFlight = overlaySource != null && flightBitmap != null && (flight.value < 1f || closing)
+    val hostFlightActive = hostBackdrop?.coordinates?.isAttached == true && drawFlight &&
+        (!closing || flight.value > 0f || request.flight.active)
+    DisposableEffect(activityWindow) {
+        val controller = activityWindow?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val oldLightStatus = controller?.isAppearanceLightStatusBars
+        val oldLightNav = controller?.isAppearanceLightNavigationBars
+        val oldBehavior = controller?.systemBarsBehavior
+        controller?.let {
+            it.isAppearanceLightStatusBars = false
+            it.isAppearanceLightNavigationBars = false
+            it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        onDispose {
+            activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            controller?.let {
+                oldLightStatus?.let { v -> it.isAppearanceLightStatusBars = v }
+                oldLightNav?.let { v -> it.isAppearanceLightNavigationBars = v }
+                oldBehavior?.let { v -> it.systemBarsBehavior = v }
+                it.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+    LaunchedEffect(chrome, videoFullscreen, activityWindow) {
+        activityWindow?.let {
+            val control = WindowCompat.getInsetsController(it, it.decorView)
+            control.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (chrome && !videoFullscreen) control.show(WindowInsetsCompat.Type.systemBars())
+            else control.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    SideEffect {
+        if (hostBackdrop != null) {
+            hostBackdrop.galleryScrim = flight.value
+            val overlayOrigin = overlayCoordinates?.takeIf { it.isAttached }?.positionInWindow()
+            hostBackdrop.galleryFlight = if (
+                hostFlightActive && overlaySource != null && flightBitmap != null &&
+                overlayOrigin != null && overlaySize.width > 0f && overlaySize.height > 0f
+            ) {
+                val delta = overlayOrigin - hostBackdrop.origin
+                {
+                    drawRect(Color.Black.copy(alpha = flight.value))
+                    drawGalleryFlightImage(
+                        overlaySource, flightBitmap, flight.value, overlaySize,
+                        radiusPx, request.sourceCovers, returning, closingPlane, offset = delta,
+                    )
+                }
+            } else null
+        }
+    }
+    DisposableEffect(hostBackdrop) {
+        onDispose {
+            hostBackdrop?.galleryFlight = null
+            hostBackdrop?.galleryScrim = 0f
+        }
+    }
+    BackHandler(onBack = ::close)
+    CompositionLocalProvider(LocalBackdrop provides backdrop, LocalHapticFeedback provides haptics) {
         BoxWithConstraints(Modifier.fillMaxSize().pointerInput(request) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -228,7 +288,18 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                     pending.complete(Unit)
                 }
             }
-        }.onGloballyPositioned { overlayCoordinates = it }.background(Color.Black.copy(alpha = flight.value))) {
+        }.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }.onGloballyPositioned {
+            overlayCoordinates = it
+            overlaySize = Size(it.size.width.toFloat(), it.size.height.toFloat())
+        }.background(if (hostFlightActive) Color.Transparent else Color.Black.copy(alpha = flight.value))) {
             var preparedPage by remember(request) { mutableIntStateOf(request.index) }
             LaunchedEffect(pager.settledPage, constraints.maxWidth, constraints.maxHeight) {
                 val page = pager.settledPage
@@ -246,9 +317,8 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                 val loading = coil.Coil.imageLoader(context).enqueue(imageRequest)
                 try { awaitCancellation() } finally { loading.dispose() }
             }
-            val source = sourceInOverlay()
-            val bitmap = image()
-            val drawFlight = source != null && bitmap != null && (flight.value < 1f || closing)
+            val source = overlaySource
+            val bitmap = flightBitmap
             val thumbs=rememberPagerState(initialPage=request.index,pageCount={request.media.size});val mainDrag by pager.interactionSource.collectIsDraggedAsState();val thumbDrag by thumbs.interactionSource.collectIsDraggedAsState();var driver by remember {mutableStateOf("main")};var settleJob by remember {mutableStateOf<Job?>(null)}
             val settlement = rememberGallerySettlement(pager, mainDrag || thumbDrag || thumbs.isScrollInProgress)
             val layoutVideo = request.media[settlement.committedPage.coerceIn(request.media.indices)].video
@@ -273,10 +343,30 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                     }
                 },pageIndex=index,pagePlanes=pagePlanes,preview=request.previewImage?.invoke(index) ?: request.sourceImage?.takeIf { index == request.index })
             }
-            if (drawFlight && (!closing || flight.value > 0f || request.flight.active)) GalleryFlight(
-                source, bitmap, flight.value, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
-                request.sourceRadius, request.sourceCovers, returning, closingPlane,
-            )
+            if (drawFlight && (!closing || flight.value > 0f || request.flight.active)) {
+                val overlayOrigin = overlayCoordinates?.takeIf { it.isAttached }?.positionInWindow()
+                val hostPaneRect = if (hostFlightActive && overlayOrigin != null) {
+                    hostBackdrop?.coordinates?.takeIf { it.isAttached }?.boundsInWindow()?.translate(-overlayOrigin)
+                } else null
+                if (!hostFlightActive) {
+                    GalleryFlight(
+                        source, bitmap, flight.value, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
+                        request.sourceRadius, request.sourceCovers, returning, closingPlane,
+                    )
+                } else if (hostPaneRect != null && (hostPaneRect.left > 0.5f || hostPaneRect.top > 0.5f ||
+                        hostPaneRect.right < overlaySize.width - 0.5f || hostPaneRect.bottom < overlaySize.height - 0.5f)
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val panePath = Path().apply { addRect(hostPaneRect) }
+                        clipPath(panePath, ClipOp.Difference) {
+                            drawGalleryFlightImage(
+                                source, bitmap, flight.value, overlaySize,
+                                radiusPx, request.sourceCovers, returning, closingPlane,
+                            )
+                        }
+                    }
+                }
+            }
             if (!closing && flight.value == 1f) {
             AnimatedVisibility(visible=chrome&&!request.media[pager.currentPage].video,modifier=Modifier.align(Alignment.TopCenter),enter=if(liquidGlass)EnterTransition.None else slideInVertically(tween(180,easing=CubicBezierEasing(.215f,.61f,.355f,1f))){-it}+fadeIn(tween(160)),exit=if(liquidGlass)ExitTransition.None else slideOutVertically(tween(180,easing=CubicBezierEasing(.215f,.61f,.355f,1f))){-it}+fadeOut(tween(160))) {Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 GalleryButton("arrow_back_rounded","返回",::close)
@@ -314,7 +404,6 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                     }
                 }
             }
-        }
         }
         if(info)FlutterAlertDialog(onDismissRequest={info=false},title={Text("图片说明")},text={androidx.compose.foundation.text.selection.SelectionContainer{Text(request.media[pager.currentPage].description)}},confirmButton={FlutterTextButton(onClick={info=false}){Text("关闭")}})
     }

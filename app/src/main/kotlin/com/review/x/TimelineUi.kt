@@ -205,8 +205,8 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
     val actions=LocalActions.current;val showBanner=LocalReading.current.optBoolean("showBanner",true);val context=LocalContext.current
     Column {
         Box(Modifier.fillMaxWidth().height((if(showBanner)178 else 96).dp)) {
-            if(showBanner) Box(Modifier.fillMaxWidth().height(120.dp).onGloballyPositioned {bannerBounds=it}.background(MaterialTheme.colorScheme.surfaceContainerHighest).hideGallerySource(bannerScope,0).hapticClickable(enabled=safeMediaUrl(user.banner)) {actions.gallery(GalleryRequest(listOf(Media(user.banner,"背景图",false)),0,user.handle,sourceAnchor={bannerBounds?.galleryAnchor(galleryPage)},sourceRadius=0f,sourceScope=bannerScope,sourceImage=bannerImage))}) {if(safeMediaUrl(user.banner))NetworkImage(user.banner,"背景图",Modifier.fillMaxSize(),onImageReady={bannerImage=it})}
-            Box(Modifier.padding(start=16.dp,top=if(showBanner)82.dp else 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(4.dp)) {Box(Modifier.fillMaxSize().onGloballyPositioned {avatarImageBounds=it}.hideGallerySource(avatarScope,0)){Avatar(user,80,onImageReady={avatarImage=it},onClick={if(safeMediaUrl(user.avatar))actions.gallery(GalleryRequest(listOf(Media(user.avatar.replace("_bigger.","."),user.name,false)),0,user.handle,sourceAnchor={avatarImageBounds?.galleryAnchor(galleryPage)},sourceRadius=40f,sourceScope=avatarScope,sourceImage=avatarImage))})}}
+            if(showBanner) Box(Modifier.fillMaxWidth().height(120.dp).onGloballyPositioned {bannerBounds=it}.background(MaterialTheme.colorScheme.surfaceContainerHighest).hideGallerySource(bannerScope,0).hapticClickable(enabled=safeMediaUrl(user.banner)) {actions.gallery(GalleryRequest(listOf(Media(user.banner,"背景图",false)),0,user.handle,sourceAnchor={bannerBounds?.galleryAnchor(galleryPage)},sourceRadius=0f,sourceScope=bannerScope,sourceImage=bannerImage,sourceBackdrop=galleryPage))}) {if(safeMediaUrl(user.banner))NetworkImage(user.banner,"背景图",Modifier.fillMaxSize(),onImageReady={bannerImage=it})}
+            Box(Modifier.padding(start=16.dp,top=if(showBanner)82.dp else 8.dp).size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(4.dp)) {Box(Modifier.fillMaxSize().onGloballyPositioned {avatarImageBounds=it}.hideGallerySource(avatarScope,0)){Avatar(user,80,onImageReady={avatarImage=it},onClick={if(safeMediaUrl(user.avatar))actions.gallery(GalleryRequest(listOf(Media(user.avatar.replace("_bigger.","."),user.name,false)),0,user.handle,sourceAnchor={avatarImageBounds?.galleryAnchor(galleryPage)},sourceRadius=40f,sourceScope=avatarScope,sourceImage=avatarImage,sourceBackdrop=galleryPage))})}}
             Box(Modifier.align(Alignment.BottomEnd).padding(end=16.dp,bottom=8.dp)) {
                 if(user.id==state.accountId) FlutterOutlinedButton(onClick={NativeServices.share(context,"https://x.com/${user.handle}","分享个人主页")}) {Glyph("share_outlined",size=18);Spacer(Modifier.width(8.dp));Text("分享")}
                 else {
@@ -600,7 +600,8 @@ fun postTime(raw:String,settings:org.json.JSONObject):String {
                 .hapticClickable {
                     actions.gallery(GalleryRequest(post.media, index, post.author.handle, post,
                         sourceAnchor = { bounds[it]?.galleryAnchor(galleryPage) }, sourceRadius = if (columns == 1) radius.value else 12f,
-                        sourceScope = galleryScope, sourceImage = sourceImage, previewImage = { previews[it] }))
+                        sourceScope = galleryScope, sourceImage = sourceImage, previewImage = { previews[it] },
+                        sourceBackdrop = galleryPage))
                 }
             ) {
                 NetworkImage(item.url, item.description, Modifier.fillMaxSize(),
