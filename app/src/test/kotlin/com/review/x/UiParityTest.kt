@@ -841,7 +841,7 @@ class UiParityTest {
             }
         }
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
-        val dialog = compose.onNode(isDialog())
+        val dialog = compose.onNodeWithTag("media-gallery")
         repeat(3) { index ->
             dialog.performTouchInput { doubleClick(center) }
             compose.runOnIdle { Assert.assertEquals(List(index + 1) { HapticFeedbackType.KeyboardTap }, events) }
@@ -888,7 +888,7 @@ class UiParityTest {
         }
         compose.onNodeWithContentDescription("返回").assertIsDisplayed()
         compose.mainClock.autoAdvance = false
-        val dialog = compose.onNode(isDialog())
+        val dialog = compose.onNodeWithTag("media-gallery")
         val target = Offset(100f, 260f)
         for (delayBeforePress in listOf(64L, 144L, 176L)) {
             compose.onNodeWithContentDescription("返回").performClick()
@@ -916,7 +916,7 @@ class UiParityTest {
         }
         compose.mainClock.advanceTimeBy(800)
         compose.onNodeWithText("2 / 2").assertIsDisplayed()
-        val pagePreview = capture("gallery-paged-preview", dialog = true)
+        val pagePreview = capture("gallery-paged-preview", dialog = false)
         Assert.assertEquals(android.graphics.Color.CYAN, pagePreview.getPixel(pagePreview.width / 2, pagePreview.height / 2))
         compose.runOnIdle {
             Assert.assertEquals(0, dismissals)

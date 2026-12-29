@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.*
@@ -293,10 +294,10 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                 awaitFirstDown(requireUnconsumed = false)
                 do {
                     val event = awaitPointerEvent()
-                    event.changes.forEach { it.consume() }
+                    event.changes.forEach { if (!it.isConsumed) it.consume() }
                 } while (event.changes.any { it.pressed })
             }
-        }.onGloballyPositioned {
+        }.testTag("media-gallery").onGloballyPositioned {
             overlayCoordinates = it
             overlaySize = Size(it.size.width.toFloat(), it.size.height.toFloat())
         }.background(if (hostFlightActive) Color.Transparent else Color.Black.copy(alpha = flight.value))) {
