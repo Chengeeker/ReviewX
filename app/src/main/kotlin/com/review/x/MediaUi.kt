@@ -133,6 +133,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
     }
     var hostAttached by remember { mutableStateOf(true) }
     var galleryVisible by remember { mutableStateOf(false) }
+    var overlaySize by remember { mutableStateOf(Size.Zero) }
     fun hideSource() {
         val target = anchor()
         val measured = overlayCoordinates?.isAttached == true && overlaySize.width > 0f && overlaySize.height > 0f
@@ -233,7 +234,6 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
     val activityWindow = remember(context) { context.findActivity()?.window }
     val hostBackdrop = request.sourceBackdrop
     val radiusPx = with(LocalDensity.current) { request.sourceRadius.dp.toPx() }
-    var overlaySize by remember { mutableStateOf(Size.Zero) }
     val overlaySource = sourceInOverlay()
     val flightBitmap = image()
     val drawFlight = overlaySource != null && flightBitmap != null && (flight.value < 1f || closing)
