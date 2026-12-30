@@ -131,24 +131,37 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
         val origin = overlayCoordinates?.takeIf { it.isAttached }?.positionInWindow() ?: return null
         return anchor()?.inOverlay(origin)
     }
+    var hostAttached by remember { mutableStateOf(true) }
+    var galleryVisible by remember { mutableStateOf(false) }
     fun hideSource() {
         val target = anchor()
+        val measured = overlayCoordinates?.isAttached == true && overlaySize.width > 0f && overlaySize.height > 0f
         request.flight.retainedHeight = target?.retainedHeight ?: 0f
-        request.flight.active = request.flight.sourceScope != null && target != null && image() != null
+        request.flight.active = measured && request.flight.sourceScope != null && target != null && image() != null
     }
     fun finishOpening() {
         returning = false
         closingPlane = null
         closingAnchor = null
         request.flight.index = pager.currentPage
-        request.flight.active = false
+        galleryVisible = true
+        scope.launch {
+            withFrameNanos {}
+            withFrameNanos {}
+            if (!closing) {
+                hostAttached = false
+                request.flight.active = false
+            }
+        }
     }
-    LaunchedEffect(Unit) {
-        if (flight.value < 1f) {
+    LaunchedEffect(overlaySize.width > 0f && overlaySize.height > 0f) {
+        if (overlaySize.width > 0f && overlaySize.height > 0f && !closing && flight.value < 1f) {
             hideSource()
             flight.animateTo(1f, tween(330, easing = LinearEasing))
+            finishOpening()
+        } else if (flight.value >= 1f && !closing && !galleryVisible) {
+            finishOpening()
         }
-        finishOpening()
     }
     LaunchedEffect(pager) {
         pager.interactionSource.interactions.collect { interaction ->
@@ -177,14 +190,22 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             pager.requestScrollToPage(closingIndex)
         }
         request.flight.index = if (returning) closingIndex else request.index
+        val needsPrewarm = galleryVisible && request.sourceBackdrop?.coordinates?.isAttached == true
+        if (request.sourceBackdrop?.coordinates?.isAttached == true) hostAttached = true
         hideSource()
         closeJob = scope.launch {
+            if (needsPrewarm) {
+                withFrameNanos {}
+                withFrameNanos {}
+            }
+            galleryVisible = false
             val duration = (200 * flight.value).roundToInt().coerceAtLeast(1)
             flight.animateTo(0f, tween(duration, easing = LinearEasing))
             val needsHandoff = request.flight.active
             request.flight.active = false
             // Retain the dialog for any retap, but let the restored thumbnail own the endpoint.
             if (needsHandoff) withFrameNanos {}
+            hostAttached = false
             // A pointer stream that started in this window cannot finish on the thumbnail below it.
             pendingRetap?.await()
             onClose()
@@ -216,7 +237,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
     val overlaySource = sourceInOverlay()
     val flightBitmap = image()
     val drawFlight = overlaySource != null && flightBitmap != null && (flight.value < 1f || closing)
-    val hostFlightActive = hostBackdrop?.coordinates?.isAttached == true && drawFlight &&
+    val hostFlightActive = hostAttached && hostBackdrop?.coordinates?.isAttached == true && overlaySource != null && flightBitmap != null &&
         (!closing || flight.value > 0f || request.flight.active)
     DisposableEffect(activityWindow) {
         val controller = activityWindow?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -300,7 +321,11 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
         }.testTag("media-gallery").onGloballyPositioned {
             overlayCoordinates = it
             overlaySize = Size(it.size.width.toFloat(), it.size.height.toFloat())
-        }.background(if (hostFlightActive) Color.Transparent else Color.Black.copy(alpha = flight.value))) {
+        }.background(when {
+            galleryVisible -> Color.Black
+            hostFlightActive -> Color.Transparent
+            else -> Color.Black.copy(alpha = flight.value)
+        })) {
             var preparedPage by remember(request) { mutableIntStateOf(request.index) }
             LaunchedEffect(pager.settledPage, constraints.maxWidth, constraints.maxHeight) {
                 val page = pager.settledPage
@@ -334,7 +359,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
                     tickPage(previous, pager.currentPage)
                 }
                 if(!moving){driver="settling";settleJob=scope.launch {try {coroutineScope {launch{pager.animateScrollToPage(page,animationSpec=tween(120,easing=CubicBezierEasing(.215f,.61f,.355f,1f)))};launch{thumbs.animateScrollToPage(page,animationSpec=tween(120,easing=CubicBezierEasing(.215f,.61f,.355f,1f)))}}}finally{if(driver=="settling"){driver="main"}}}}}}}
-            HorizontalPager(pager,Modifier.fillMaxSize().graphicsLayer {alpha=if(drawFlight)0f else flight.value}.recordBackdrop(backdrop),userScrollEnabled=!zoomed&&!closing,beyondViewportPageCount=0) {index->val item=request.media[index]
+            HorizontalPager(pager,Modifier.fillMaxSize().graphicsLayer {alpha=if(galleryVisible||!drawFlight)(if(galleryVisible)1f else flight.value)else 0f}.recordBackdrop(backdrop),userScrollEnabled=!zoomed&&!closing,beyondViewportPageCount=0) {index->val item=request.media[index]
                 if(item.video) {
                     if(index==settlement.readyPage && !closing && !returning && flight.value==1f) VideoPlayer(item,request,saving=saving,message=videoMessage?.second,onMessage=::videoNotice,active=true,showChrome=chrome,onChrome={chrome=it},onBack=::close,onControlsHeight={videoControlsHeight=it},onFullscreen={videoFullscreen=it},onSave={download(it)},onPrevious=if(index>0)({scope.launch{pager.animateScrollToPage(index-1)}})else null,onNext=if(index+1<request.media.size)({scope.launch{pager.animateScrollToPage(index+1)}})else null)
                     else NetworkImage(item.url,item.description,Modifier.fillMaxSize(),ContentScale.Fit)

@@ -227,9 +227,9 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                     }
                                 },
                                 body = { topInset ->
-                                    Box(Modifier.fillMaxSize().then(
-                                        if (sample || backdrop.galleryFlight != null) Modifier.recordBackdrop(backdrop, notify = Build.VERSION.SDK_INT < 33 || backdrop.galleryFlight != null) else Modifier
-                                    ).background(LocalChrome.current.background).readingScroll(bars)) {
+                                    Box(Modifier.fillMaxSize()
+                                        .recordBackdrop(backdrop, notify = (sample && Build.VERSION.SDK_INT < 33) || backdrop.galleryFlight != null)
+                                        .background(LocalChrome.current.background).readingScroll(bars)) {
                                         val screenBody: @Composable (ReaderState) -> Unit = { page ->
                                             val active = page.rootTab == liveState.rootTab &&
                                                 (page.screen.key == liveState.screen.key || root && LocalOpenDetail.current != null)
