@@ -43,13 +43,13 @@ private val settingsCardColor: Color
     }
 
 @Composable fun SettingRow(title:String,subtitle:String?=null,icon:String?=null,onClick:(()->Unit)?=null,trailing:(@Composable ()->Unit)?=null,titleStyle:TextStyle=flutterTileTitle(),subtitleStyle:TextStyle=flutterTileSubtitle(),minHeight:Dp=if(subtitle!=null)78.dp else 62.dp,iconColor:Color=MaterialTheme.colorScheme.onSurfaceVariant) {
-    Row(Modifier.fillMaxWidth().heightIn(min=minHeight).clip(RoundedCornerShape(16.dp)).then(if(onClick!=null)Modifier.hapticClickable(onClick=onClick)else Modifier).padding(horizontal=16.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min=minHeight).then(if(onClick!=null)Modifier.hapticClickable(onClick=onClick)else Modifier).padding(horizontal=16.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
         if(icon!=null){Glyph(icon,color=iconColor);Spacer(Modifier.width(16.dp))};FlutterTileText(Modifier.weight(1f),minHeight-6.dp,titleStyle,subtitleStyle,{Text(title)},subtitle?.let{value->{Text(value)}})
         if(trailing!=null){Spacer(Modifier.width(12.dp));trailing()}else if(onClick!=null)Glyph("chevron_right_rounded",color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-@Composable fun Section(title:String,content:@Composable ColumnScope.()->Unit) {
-    Column {Text(title,Modifier.padding(start=16.dp,end=16.dp,bottom=12.dp),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary);Surface(shape=RoundedCornerShape(24.dp),color=settingsCardColor){Column(content=content)}}
+@Composable fun Section(title:String,content:@Composable ()->Unit) {
+    Column {Text(title,Modifier.padding(start=16.dp,end=16.dp,bottom=12.dp),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary);SegmentedSettingsSurface(color=settingsCardColor,outerRadius=24.dp,content=content)}
 }
 @Composable fun SettingSwitch(title:String,value:Boolean,onChange:(Boolean)->Unit,subtitle:String?=null,icon:String?=null,enabled:Boolean=true) {
     val toggle = hapticClick { onChange(!value) }
@@ -212,7 +212,7 @@ private fun ReadingPreview(aligned: Boolean) {
 @Composable fun StorageSettings(model:ReaderViewModel,state:ReaderState) {
     val reading=LocalReading.current;var selected by remember{mutableStateOf<String?>(null)}
     fun path(video:Boolean,mode:String):String=(if(video)"Movies" else "Pictures")+"/ReviewX/"+when(mode){"me"->(state.user?.handle ?: state.accountId ?: "MyProfile")+"/";"author"->"帖子作者账号/";else->""}
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=LocalHeaderInset.current).padding(horizontal=16.dp,vertical=12.dp).navigationBarsPadding()){Surface(shape=RoundedCornerShape(24.dp),color=settingsCardColor){Column{listOf(false,true).forEach{video->val key=if(video)"videoStorageFolder" else "imageStorageFolder";SettingRow(if(video)"视频存储路径" else "图片存储路径",path(video,reading.str(key)),if(video)"video_library_outlined" else "image_outlined",{selected=key},titleStyle=flutterTileTitle().copy(fontSize=16.sp,lineHeight=21.6.sp,fontWeight=FontWeight.SemiBold),subtitleStyle=flutterTileSubtitle().copy(fontSize=14.sp,lineHeight=19.6.sp),iconColor=MaterialTheme.colorScheme.primary)}}}}
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=LocalHeaderInset.current).padding(horizontal=16.dp,vertical=12.dp).navigationBarsPadding()){SegmentedSettingsSurface(color=settingsCardColor,outerRadius=24.dp){listOf(false,true).forEach{video->val key=if(video)"videoStorageFolder" else "imageStorageFolder";SettingRow(if(video)"视频存储路径" else "图片存储路径",path(video,reading.str(key)),if(video)"video_library_outlined" else "image_outlined",{selected=key},titleStyle=flutterTileTitle().copy(fontSize=16.sp,lineHeight=21.6.sp,fontWeight=FontWeight.SemiBold),subtitleStyle=flutterTileSubtitle().copy(fontSize=14.sp,lineHeight=19.6.sp),iconColor=MaterialTheme.colorScheme.primary)}}}
     selected?.let{key->FlutterBottomSheet(onDismissRequest={selected=null}) {Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically){Text(if(key.startsWith("video"))"视频存储路径"else "图片存储路径",Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.Bold);IconButton(onClick={selected=null}){Glyph("close_rounded","关闭")}}
         Spacer(Modifier.height(6.dp));Text("保存"+(if(key.startsWith("video"))"视频"else "图片")+"时，文件将自动归类到系统相册对应文件夹。",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant);Spacer(Modifier.height(12.dp))
@@ -281,7 +281,7 @@ fun formatThreshold(mb:Int)=if(mb==0)"关闭自动清理"else if(mb>=1024)(mb/10
         }
     }
     val scheme=MaterialTheme.colorScheme
-    @Composable fun backupCard(content:@Composable ColumnScope.()->Unit){Surface(shape=RoundedCornerShape(24.dp),color=settingsCardColor){Column(content=content)}}
+    @Composable fun backupCard(content:@Composable ()->Unit){SegmentedSettingsSurface(color=settingsCardColor,outerRadius=24.dp,content=content)}
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(top=LocalHeaderInset.current).padding(start=16.dp,top=14.dp,end=16.dp,bottom=14.dp).navigationBarsPadding(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth().background(scheme.primaryContainer.copy(alpha=.4f),RoundedCornerShape(16.dp)).border(1.dp,scheme.primary.copy(alpha=.2f),RoundedCornerShape(16.dp)).padding(14.dp)) {Glyph("cloud_sync_rounded",color=scheme.primary);Spacer(Modifier.width(12.dp));Column {Text("备份内容",fontSize=16.sp,fontWeight=FontWeight.Bold,color=scheme.primary);Spacer(Modifier.height(4.dp));Text("备份应用设置和历史，不包含图片和视频缓存。",fontSize=14.sp,lineHeight=19.6.sp,color=scheme.onSurfaceVariant)}}
         backupCard {
@@ -320,11 +320,11 @@ fun formatThreshold(mb:Int)=if(mb==0)"关闭自动清理"else if(mb>=1024)(mb/10
     LaunchedEffect(state.accountId){cookie=null}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Surface(shape=RoundedCornerShape(24.dp),color=settingsCardColor){Row(Modifier.fillMaxWidth().heightIn(min=if(state.accountId==null)62.dp else 78.dp).padding(horizontal=16.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){if(state.user?.avatar.isNullOrEmpty())Box(Modifier.size(40.dp).background(avatarBackground,CircleShape),contentAlignment=Alignment.Center){Glyph("person_outline",color=scheme.onSurfaceVariant)}else Avatar(state.user,40);Spacer(Modifier.width(16.dp));Column{Text(state.user?.name?:"X 账号",style=flutterTileTitle());state.accountId?.let{Spacer(Modifier.height(2.dp));Text("UID：$it",style=flutterTileSubtitle())}}}}
-        Spacer(Modifier.height(24.dp));Surface(shape=RoundedCornerShape(24.dp),color=settingsCardColor){Column {
+        Spacer(Modifier.height(24.dp));SegmentedSettingsSurface(color=settingsCardColor,outerRadius=24.dp){
             SettingRow("导出 Cookie",icon="copy_all_rounded",onClick={scope.launch{try{cookie=model.cookie()}catch(e:Exception){model.message(model.safeError(e))}}})
             SettingRow("验证登录状态",if(state.authenticating)"正在验证账号…"else null,"verified_user_outlined",onClick=if(state.authenticating)null else ({model.refreshIdentity(true)}))
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.error){SettingRow("退出登录",icon="logout_rounded",onClick=if(state.authenticating)null else ({logout=true}),trailing={},titleStyle=flutterTileTitle().copy(color=MaterialTheme.colorScheme.error),iconColor=MaterialTheme.colorScheme.error)}
-        }}
+        }
     }
     if(logout)FlutterAlertDialog(onDismissRequest={logout=false},title={Text("退出 X 账号？")},text={Text("这会清除本机登录信息。")},confirmButton={Button(onClick={logout=false;cookie=null;model.logout()}){Text("退出")}},dismissButton={FlutterTextButton(onClick={logout=false}){Text("取消")}})
     cookie?.let {value->FlutterBottomSheet(onDismissRequest={cookie=null}){Column(Modifier.fillMaxWidth().heightIn(max=LocalConfiguration.current.screenHeightDp.dp*.75f-48.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start=16.dp,end=16.dp,bottom=16.dp)){
