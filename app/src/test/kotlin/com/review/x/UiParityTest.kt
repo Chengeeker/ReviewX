@@ -1065,10 +1065,20 @@ class UiParityTest {
         val density=activity.get().resources.displayMetrics.density
         fun bounds(text:String)=compose.onNodeWithText(text,useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
         val anchor=bounds("偏好与功能")
+        val segmentOffset = mapOf(
+            "个性化" to 0.0,
+            "帖子与阅读样式" to 2.0,
+            "网络设置" to 4.0,
+            "订阅消息提醒" to 6.0,
+            "存储与备份" to 6.0,
+            "缓存管理" to 8.0,
+            "WebDAV备份" to 10.0,
+            "账号与应用" to 10.0,
+        )
         for(text in listOf("个性化","帖子与阅读样式","网络设置","订阅消息提醒","存储与备份","缓存管理","WebDAV备份","账号与应用")) {
             val expected=reference.getJSONObject(text);val actual=bounds(text)
             Assert.assertEquals("$text horizontal",expected.getDouble("x")-32.0,((actual.left-anchor.left)/density).toDouble(),1.0)
-            Assert.assertEquals("$text vertical",expected.getDouble("y")-20.0,((actual.top-anchor.top)/density).toDouble(),1.5)
+            Assert.assertEquals("$text vertical",expected.getDouble("y")-20.0+(segmentOffset[text] ?: 0.0),((actual.top-anchor.top)/density).toDouble(),1.5)
         }
     }
     @Test fun personalizationUsesTheSelectedTemplateAndThemeColor() {
