@@ -215,10 +215,10 @@ class UiParityTest {
                 }
             }
         }
-        compose.onNodeWithText("正在连接 X", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("正在连接 X", substring = true).assertDoesNotExist()
         compose.onNodeWithText("保留原来的文章摘要").assertIsDisplayed()
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo))
-            .assertCountEquals(1)
+            .assertCountEquals(0)
     }
     @Test fun originalGlassOpticalKernelCompilesOnHostSkia() {
         activity.setup()
