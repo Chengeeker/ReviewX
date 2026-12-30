@@ -185,9 +185,11 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                 bottomInset = navInset,
                                 header = {
                                     HeaderSurface(frosted && !unifiedPanel, Modifier.readingSlide(bars, top = true)) {
+                                    val topBarLoading = state.screen.busy && !state.screen.pullRefreshing && state.screen.feed.kind !in setOf("Login", "SearchInput")
                                     if(root && state.rootTab==2) SettingsStatusBar()
                                     else if(state.screen.feed.kind !in setOf("Login", "SearchInput")) AppTopBar(if(root && state.rootTab==0) activeGroupTitle else if(state.screen.feed.kind=="WebDAV")"WebDAV 云端备份与恢复"else state.screen.feed.title,
                                         height=if(root&&state.rootTab==1)64 else if(profile!=null)with(density){56.sp.toDp().value}.coerceIn(56f,112f).toInt()else 56,transparent=frosted || unifiedPanel,leadingWidth=if(root&&state.rootTab==1)16 else 56,titleSpacing=if(root&&state.rootTab==1)0.dp else 16.dp,
+                                        loading=topBarLoading,
                                         leading={ if(root && state.rootTab==0) IconButton(onClick=hapticClick { groupsOpen = false; scope.launch { drawer.open() } }) { if(!state.user?.avatar.isNullOrEmpty()) Avatar(state.user,32) else Glyph("menu_rounded","打开侧边栏") } else if(!root) IconButton(onClick=hapticClick(model::back)) { Glyph("arrow_back", "返回") } },
                                         titleContent=if(root && state.rootTab==1) ({ Box(Modifier.padding(end = 16.dp)) { ExploreSearchEntry(model::openSearch) } }) else if(homeReading) ({
                                             Row(
@@ -216,6 +218,10 @@ val LocalActions=staticCompositionLocalOf<UiActions> { error("Reader UI is requi
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.rotate(arrowAngle),
                                                 )
+                                                if (topBarLoading) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    FlutterProgress(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                }
                                             }
                                         }) else if(profile!=null)({Column {Text(profile.name,maxLines=1,overflow=TextOverflow.Ellipsis);if("postsCount" in profile.knownCounts)Text("${profile.postsCount} 推文",style=MaterialTheme.typography.bodySmall)}})else null,
                                         titleClick=if(root && state.rootTab != 1 && !homeReading)({ scope.launch { list.animateScrollToItem(0) };Unit })else null,
@@ -333,7 +339,7 @@ val LocalHeaderInset=staticCompositionLocalOf {0.dp}
     return 68.dp + (labelHeight - 16.dp).coerceAtLeast(0.dp)
 }
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun AppTopBar(title:String,height:Int=56,leading:@Composable ()->Unit={},actions:@Composable RowScope.()->Unit={},titleContent:(@Composable ()->Unit)?=null,titleClick:(()->Unit)?=null,titleDoubleClick:(()->Unit)?=null,transparent:Boolean=false,leadingWidth:Int=56,titleSpacing:Dp=0.dp) {
+@Composable fun AppTopBar(title:String,height:Int=56,leading:@Composable ()->Unit={},actions:@Composable RowScope.()->Unit={},titleContent:(@Composable ()->Unit)?=null,titleClick:(()->Unit)?=null,titleDoubleClick:(()->Unit)?=null,transparent:Boolean=false,leadingWidth:Int=56,titleSpacing:Dp=0.dp,loading:Boolean=false) {
     val background=LocalChrome.current.appBar
     Column(Modifier.background(if(transparent)Color.Transparent else background).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
         val tap = titleClick?.let { hapticClick(it) }
@@ -341,7 +347,13 @@ val LocalHeaderInset=staticCompositionLocalOf {0.dp}
         Row(Modifier.fillMaxWidth().height(height.dp),verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.width(leadingWidth.dp),contentAlignment=Alignment.Center) { leading() }
             Spacer(Modifier.width(titleSpacing))
-            Box(Modifier.weight(1f).then(if(tap!=null)Modifier.combinedClickable(onClick=tap,onDoubleClick=doubleTap) else Modifier)) { if(titleContent!=null)titleContent() else Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=TextStyle(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=true),fontSize=18.sp,fontWeight=flutterWeight(700),color=MaterialTheme.colorScheme.onSurface)) }
+            Box(Modifier.weight(1f).then(if(tap!=null)Modifier.combinedClickable(onClick=tap,onDoubleClick=doubleTap) else Modifier)) {
+                if(titleContent!=null)titleContent()
+                else Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(title,Modifier.weight(1f,fill=false),maxLines=1,overflow=TextOverflow.Ellipsis,style=TextStyle(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=true),fontSize=18.sp,fontWeight=flutterWeight(700),color=MaterialTheme.colorScheme.onSurface))
+                    if(loading){Spacer(Modifier.width(8.dp));FlutterProgress(Modifier.size(16.dp),strokeWidth=2.dp)}
+                }
+            }
             Row(content=actions)
         }
     }

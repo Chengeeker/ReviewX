@@ -135,8 +135,8 @@ val Post.url:String get()="https://x.com/${author.handle}/status/$id"
     key(screen.key) {
     val content: @Composable (Modifier) -> Unit = { motion ->
         LazyColumn(state=list,contentPadding=PaddingValues(top=LocalHeaderInset.current,bottom=bottom.dp),modifier=Modifier.fillMaxSize().then(motion).smoothFeedTail(list)) {
-            if (!refreshing && (screen.busy || screen.error != null || screen.auxiliaryError != null))
-                item(key="request-status"){RequestStatus(screen.busy,screen.error?:screen.auxiliaryError){model.loadTimeline(screen.key)}}
+            if (!screen.busy && (screen.error != null || screen.auxiliaryError != null))
+                item(key="request-status"){RequestStatus(false,screen.error?:screen.auxiliaryError){model.loadTimeline(screen.key)}}
             if(screen.feed.kind=="NotificationsTimeline")item{if(screen.readUncertain)FlutterListItem(headlineContent={},supportingContent={Text("已读结果待核对，请在 X 查看")})else Spacer(Modifier.height(4.dp))}
             screen.profile?.let { user -> item(key="profile") { ProfileHeader(user,state,model) };item(key="tabs") { ProfileTabs(screen,model) } }
             if(screen.feed.kind=="Likes" && screen.profile!=null && screen.profile.id!=state.accountId) {item {Text("X 不公开其他用户的喜欢列表，仅可查看自己的喜欢",Modifier.fillMaxWidth().padding(24.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)};return@LazyColumn}

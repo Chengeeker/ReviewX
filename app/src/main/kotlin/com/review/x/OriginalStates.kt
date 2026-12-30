@@ -32,13 +32,16 @@ import kotlin.math.roundToInt
     val notifications=screen.feed.kind=="NotificationsTimeline"
     val empty=if(notifications)screen.notifications.isEmpty()else if(userList)screen.users.isEmpty()else screen.posts.isEmpty()
     Column(Modifier.fillMaxWidth().padding(if(notifications||userList)20.dp else 24.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        if (screen.busy) return@Column
+        if (screen.busy) {
+            if (!empty) FlutterProgress(Modifier.size(20.dp), strokeWidth = 2.dp)
+            return@Column
+        }
         if(notifications||userList){
                 if(screen.cursor!=null||screen.error!=null)FlutterTextButton(onClick=onMore){Text(if(screen.error==null)"加载更多"else if(notifications)"重新加载"else "重试")}
                 if(empty&&screen.error==null)Text(if(notifications)"暂无通知"else "没有用户")
         }else {
             if(screen.canLoadMore)FilledTonalButton(onClick=onMore){Text(if(screen.error!=null)"重试加载"else "加载更多")}
-            if(screen.loaded&&screen.error==null&&!screen.canLoadMore)Text(if(empty)"暂无帖子，下拉刷新"else "没有更多帖子")
+            if(screen.loaded&&screen.error==null&&!screen.canLoadMore&&empty)Text("暂无帖子，下拉刷新")
         }
     }
 }

@@ -229,8 +229,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     ensureActive()
                     if (mutable.value.screens.first().key != key || account != accountEpoch || session !== captured) return@launch
                     val posts = mergePosts(if (more || page.posts.isEmpty()) screen.posts else emptyList(), page.posts)
-                    screen.copy(posts = posts.filterNot { isDeleted(it.id) },
-                        cursor = page.cursor?.takeUnless { more && it == screen.cursor }, loaded = true,
+                    val filtered = posts.filterNot { isDeleted(it.id) }
+                    val nextCursor = page.cursor?.takeUnless { more && (it == screen.cursor || filtered.size <= screen.posts.size) }
+                    screen.copy(posts = filtered,
+                        cursor = nextCursor, loaded = true,
                         busy = false, pullRefreshing = false, error = null, restoredSnapshot = false)
                 }
                 replace(next)
@@ -380,12 +382,16 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     feed.kind=="NotificationsTimeline" -> {
                         val page=repository.notifications(captured,cursor)
-                        screen.copy(notifications=((if(more || page.notifications.isEmpty()) screen.notifications else emptyList())+page.notifications).distinctBy { it.id }.takeLast(300),cursor=page.cursor,
+                        val merged=((if(more || page.notifications.isEmpty()) screen.notifications else emptyList())+page.notifications).distinctBy { it.id }.takeLast(300)
+                        val nextCursor=page.cursor?.takeUnless { more && (it == screen.cursor || merged.size <= screen.notifications.size) }
+                        screen.copy(notifications=merged,cursor=nextCursor,
                             topCursor=if(more)screen.topCursor else page.topCursor,markedRead=more && screen.markedRead,readUncertain=more && screen.readUncertain)
                     }
                     feed.kind in listOf("Followers","Following") || (feed.kind=="SearchTimeline" && feed.option=="People") -> {
                         val page=repository.users(captured,feed,cursor)
-                        screen.copy(users=((if(more) screen.users else emptyList())+page.users).distinctBy { it.id }.takeLast(300),cursor=page.cursor)
+                        val merged=((if(more) screen.users else emptyList())+page.users).distinctBy { it.id }.takeLast(300)
+                        val nextCursor=page.cursor?.takeUnless { more && (it == screen.cursor || merged.size <= screen.users.size) }
+                        screen.copy(users=merged,cursor=nextCursor)
                     }
                     feed.kind=="Article" -> screen.copy(posts=listOf(repository.article(captured,feed.value)),cursor=null)
                     feed.kind=="SpecialFollowing" -> {
@@ -414,7 +420,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                             val rootIndex=posts.indexOfFirst { it.id==feed.value }
                             posts=posts.drop(if(rootIndex>=0)rootIndex+1 else 0).filter { it.id!=feed.value && (selected?.conversationId.isNullOrBlank() || it.conversationId.isBlank() || it.conversationId==selected?.conversationId) }
                         }
-                        screen.copy(posts=mergePosts(if(more || posts.isEmpty()) screen.posts else emptyList(),posts),cursor=page.cursor,profile=profile,profileError=profileError,selectedPost=selected,replyParent=parent)
+                        val merged=mergePosts(if(more || posts.isEmpty()) screen.posts else emptyList(),posts)
+                        val nextCursor=page.cursor?.takeUnless { more && (it == screen.cursor || merged.size <= screen.posts.size) }
+                        screen.copy(posts=merged,cursor=nextCursor,profile=profile,profileError=profileError,selectedPost=selected,replyParent=parent)
                     }
                 }
                 if(epoch!=generation || account!=accountEpoch || session!==captured) return@launch

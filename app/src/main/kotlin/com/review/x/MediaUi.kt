@@ -314,8 +314,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 do {
-                    val event = awaitPointerEvent()
-                    event.changes.forEach { if (!it.isConsumed) it.consume() }
+                    val event = awaitPointerEvent(PointerEventPass.Final)
                 } while (event.changes.any { it.pressed })
             }
         }.testTag("media-gallery").onGloballyPositioned {
@@ -476,12 +475,12 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     var tapMoved by remember(item.url) { mutableStateOf(false) }
     var centroid by remember {mutableStateOf(Offset.Zero)}
-    var zoomJob by remember {mutableStateOf<Job?>(null)};var intrinsic by remember(item.url){mutableStateOf(androidx.compose.ui.unit.IntSize(item.width,item.height))}
+    var zoomJob by remember {mutableStateOf<Job?>(null)};var inertiaJob by remember {mutableStateOf<Job?>(null)};var intrinsic by remember(item.url){mutableStateOf(androidx.compose.ui.unit.IntSize(item.width,item.height))}
     var scale by remember(item.url){mutableFloatStateOf(1f)};var offset by remember(item.url){mutableStateOf(Offset.Zero)};var viewport by remember{mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)};var coordinates by remember{mutableStateOf<LayoutCoordinates?>(null)};var flightImage by remember(item.url){mutableStateOf<Pair<ImageBitmap,Boolean>?>(preview?.let { it to false })};val scope=rememberCoroutineScope()
     fun clamp(value:Offset,zoom:Float):Offset {val ratio=if(intrinsic.width>0&&intrinsic.height>0)intrinsic.width.toFloat()/intrinsic.height else viewport.width.toFloat()/viewport.height.coerceAtLeast(1);val imageWidth=min(viewport.width.toFloat(),viewport.height*ratio);val imageHeight=min(viewport.height.toFloat(),viewport.width/ratio);return Offset(value.x.coerceIn(-((imageWidth*zoom-viewport.width)/2).coerceAtLeast(0f),((imageWidth*zoom-viewport.width)/2).coerceAtLeast(0f)),value.y.coerceIn(-((imageHeight*zoom-viewport.height)/2).coerceAtLeast(0f),((imageHeight*zoom-viewport.height)/2).coerceAtLeast(0f)))}
-    val transform=rememberTransformableState {zoom,pan,_->zoomJob?.cancel();val next=(scale*zoom).coerceIn(1f,8f);val focus=centroid-Offset(viewport.width/2f,viewport.height/2f);offset=clamp(focus+(offset-focus)*(next/scale)+pan,next);scale=next}
+    val transform=rememberTransformableState {zoom,pan,_->zoomJob?.cancel();inertiaJob?.cancel();val next=(scale*zoom).coerceIn(1f,8f);val focus=centroid-Offset(viewport.width/2f,viewport.height/2f);offset=clamp(focus+(offset-focus)*(next/scale)+pan,next);scale=next}
     LaunchedEffect(scale){onZoom(scale>1.01f)}
-    LaunchedEffect(active){if(!active){zoomJob?.cancel();scale=1f;offset=Offset.Zero}}
+    LaunchedEffect(active){if(!active){zoomJob?.cancel();inertiaJob?.cancel();scale=1f;offset=Offset.Zero}}
     DisposableEffect(pagePlanes, pageIndex, item.url) {
         pagePlanes[pageIndex] = capture@{
             val (bitmap, _) = flightImage ?: return@capture null
@@ -498,7 +497,7 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
         awaitEachGesture {
             val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
             tapMoved = false
-            zoomJob?.cancel();centroid=down.position
+            inertiaJob?.cancel();centroid=down.position
             val tracker=VelocityTracker();tracker.addPosition(down.uptimeMillis,down.position)
             var multiple=false;var moved=false;var released=false
             do {
@@ -519,12 +518,12 @@ private suspend fun AwaitPointerEventScope.awaitGalleryRetap(
             if(active&&scale>1f&&moved&&!multiple&&released) {
                 val velocity=tracker.calculateVelocity()
                 val delta=galleryInertia(Offset(velocity.x,velocity.y),density)
-                if(delta!=Offset.Zero){val initial=offset;zoomJob=scope.launch {
+                if(delta!=Offset.Zero){val initial=offset;inertiaJob=scope.launch {
                     animate(0f,1.01f,initialVelocity=.4f,animationSpec=spring(dampingRatio=1f,stiffness=500f,visibilityThreshold=.01f)){progress,_->offset=clamp(initial+delta*progress.coerceIn(0f,1f),scale)}
                 }}
             }
         }
-    }.pointerInput(item.url){detectTapGestures(onTap={if (!tapMoved) tap(it,size.width.toFloat())},onDoubleTap={point->if (!tapMoved) {haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap);zoomJob?.cancel();val start=scale;val target=if(start<=1.05f){if(intrinsic.width>0&&intrinsic.height.toFloat()/intrinsic.width>2f)3.5f else 2.5f}else if(start<=3.6f)6f else 1f;val initial=offset;val end=if(target==1f)Offset.Zero else clamp((Offset(size.width/2f,size.height/2f)-point)*(target-1),target);zoomJob=scope.launch{animate(0f,1f,animationSpec=tween(260,easing=CubicBezierEasing(.215f,.61f,.355f,1f))){fraction,_->scale=start+(target-start)*fraction;offset=initial+(end-initial)*fraction}}}})}) {
+    }.pointerInput(item.url){detectTapGestures(onTap={if (!tapMoved) tap(it,size.width.toFloat())},onDoubleTap={point->if (!tapMoved) {haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap);zoomJob?.cancel();inertiaJob?.cancel();val start=scale;val target=if(start<=1.05f){if(intrinsic.width>0&&intrinsic.height.toFloat()/intrinsic.width>2f)3.5f else 2.5f}else if(start<=3.6f)6f else 1f;val initial=offset;val end=if(target==1f)Offset.Zero else clamp((Offset(size.width/2f,size.height/2f)-point)*(target-1),target);onZoom(target>1.01f);zoomJob=scope.launch{animate(0f,1f,animationSpec=tween(260,easing=CubicBezierEasing(.215f,.61f,.355f,1f))){fraction,_->scale=start+(target-start)*fraction;offset=initial+(end-initial)*fraction}}}})}) {
         val imageModifier = Modifier.fillMaxSize().graphicsLayer { scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y }
         if (preview != null) Image(preview,item.description,imageModifier,contentScale=ContentScale.Fit)
         else NetworkImage(item.url,item.description,imageModifier,ContentScale.Fit,onImageReady={bitmap->if(flightImage?.second!=true)flightImage=bitmap to false},showProgress=true)
